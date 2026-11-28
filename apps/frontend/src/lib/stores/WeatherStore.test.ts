@@ -76,4 +76,20 @@ describe('loadWeather', () => {
         await loadWeather();
         expect(weatherStore.hourly).toEqual([hour]);
     });
+
+    it('counts a request still open at the timeout as failed, so the load still finishes', async () => {
+        // Answers every endpoint but hourly, which hangs until its request is aborted
+        fetchMock.mockImplementation((input, init) => {
+            const path = new URL(String(input), 'http://hearth').pathname;
+            if (path !== '/weather/hourly') return Promise.resolve(new Response('[]', { status: 200 }));
+            return new Promise((_, reject) =>
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+            );
+        });
+
+        await loadWeather({ timeoutMs: 20 });
+
+        expect(weatherStore.loaded).toBe(true);
+        expect(weatherStore.hourly).toEqual([]);
+    });
 });

@@ -2,6 +2,7 @@ import type { Photo } from '#lib/api.ts';
 import type { FrameWidgetId } from '#lib/constants/frameWidgets.ts';
 import { loadWeather } from '#lib/stores/WeatherStore.svelte.ts';
 import { loadTasks } from '#lib/stores/TaskStore.svelte.ts';
+import { SECOND } from '#lib/utils.ts';
 import { loadCalendarItems } from '#lib/stores/CalendarStore.svelte.ts';
 import { loadAlmanac } from '#lib/stores/AlmanacStore.svelte.ts';
 import { loadDailyQuote } from '#lib/stores/DailyQuoteStore.svelte.ts';
@@ -12,6 +13,14 @@ import { loadFramePhoto } from '#lib/stores/FramePhotoStore.svelte.ts';
 import { loadHeadlines } from '#lib/stores/HeadlinesStore.svelte.ts';
 import { loadTimetable } from '#lib/stores/TimetableStore.svelte.ts';
 import { loadOnThisDay } from '#lib/stores/OnThisDayStore.svelte.ts';
+
+/** How long the frame waits on the Weather service — well inside /frame's ready deadline.
+ *  A cold cache waits on Open-Meteo, and a request still open at the deadline would leave
+ *  weather unloaded: Weather mode, which draws nothing until then, would be captured blank. */
+export const FRAME_WEATHER_TIMEOUT_MS = 10 * SECOND;
+
+/** The frame's weather load: unanswered after FRAME_WEATHER_TIMEOUT_MS counts as unavailable. */
+export const loadFrameWeather = () => loadWeather({ timeoutMs: FRAME_WEATHER_TIMEOUT_MS });
 
 /** `photo` is the frame URL's photo, for the Photo widget (see loadFramePhoto). */
 type WidgetLoader = (photo: Photo | null) => Promise<void>;
@@ -42,5 +51,5 @@ export const frameWidgetLoaders = {
  *  forecast always use weather, tasks, calendar and the almanac. */
 export function dailyLoads(widgets: readonly FrameWidgetId[], photo: Photo | null): Promise<unknown>[] {
     const extras = widgets.flatMap((id) => frameWidgetLoaders[id] ?? []);
-    return [loadWeather(), loadTasks(), loadCalendarItems(), loadAlmanac(), ...extras.map((load) => load(photo))];
+    return [loadFrameWeather(), loadTasks(), loadCalendarItems(), loadAlmanac(), ...extras.map((load) => load(photo))];
 }

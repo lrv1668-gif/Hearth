@@ -12,12 +12,14 @@ export const weatherStore = $state({
 });
 
 // A failed refresh keeps the last good values on screen rather than blanking the widgets.
-export async function loadWeather() {
+// `timeoutMs`: a request still unanswered by then counts as failed, so `loaded` is set in
+// time for a deadline — the frame's (see frameLoaders.ts).
+export async function loadWeather(options?: { timeoutMs?: number }) {
     const [current, forecast, alerts, hourly] = await Promise.all([
-        api.weather.current(),
-        api.weather.forecast(),
-        api.weather.alerts(),
-        api.weather.hourly(),
+        api.weather.current(options),
+        api.weather.forecast(options),
+        api.weather.alerts(options),
+        api.weather.hourly(options),
     ]);
     if (current) weatherStore.current = current;
     if (forecast) weatherStore.forecast = forecast;
