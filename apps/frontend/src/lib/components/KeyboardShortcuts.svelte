@@ -52,8 +52,9 @@
 {#snippet kbd(keys: readonly string[])}
     <kbd
         class="type-label inline-flex min-w-7 items-center justify-center rounded-md border-2 border-(--border) bg-(--surface-hi) px-1.5 py-0.5 font-mono text-(--text-1)"
-        >{formatKeys(keys, mac)}</kbd
     >
+        {formatKeys(keys, mac)}
+    </kbd>
 {/snippet}
 
 <Modal bind:open={sheet.open} title="Keyboard shortcuts" size="sm">

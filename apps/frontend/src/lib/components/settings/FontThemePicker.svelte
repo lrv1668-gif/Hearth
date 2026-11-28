@@ -34,9 +34,9 @@
                         class="flex items-center justify-between gap-2 border-t border-(--border) px-2.5 py-2 sm:px-4 sm:py-2.5"
                     >
                         <span class="type-label min-w-0 truncate font-medium text-(--text-1)">{f.label}</span>
-                        <span class="type-label hidden shrink-0 tracking-widest text-(--text-2) uppercase sm:inline"
-                            >{f.tag}</span
-                        >
+                        <span class="type-label hidden shrink-0 tracking-widest text-(--text-2) uppercase sm:inline">
+                            {f.tag}
+                        </span>
                     </div>
                 </PickerCard>
             {/each}

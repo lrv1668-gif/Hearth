@@ -278,13 +278,9 @@
                                 aria-label="Repeat interval"
                                 class="w-20 text-center"
                             />
-                            <span
-                                >{recurrenceUnit === 'day'
-                                    ? 'day(s)'
-                                    : recurrenceUnit === 'month'
-                                      ? 'month(s)'
-                                      : ''}</span
-                            >
+                            <span>
+                                {recurrenceUnit === 'day' ? 'day(s)' : recurrenceUnit === 'month' ? 'month(s)' : ''}
+                            </span>
                         </div>
                     {/if}
 

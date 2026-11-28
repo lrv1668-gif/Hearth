@@ -80,8 +80,9 @@ Saved with the rest of the frame settings.
             {:else if !photosStore.loaded}
                 <span class="inline-flex items-center gap-1.5"><Spinner />Loading your photos…</span>
             {:else if uploads.length === 0}
-                No uploads yet — add some under <a href="#{settingsCardId('My photos')}" class="underline">My photos</a
-                >.
+                No uploads yet — add some under <a href="#{settingsCardId('My photos')}" class="underline">
+                    My photos
+                </a>.
             {:else if chosen === 0}
                 Pick one photo to show it, several for an album, or a saved group. With none picked, Photo mode shows
                 Ambient’s photos.

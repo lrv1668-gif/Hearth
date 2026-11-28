@@ -48,8 +48,9 @@ events, Google Tasks and Hearth tasks — one row per day, up to two entries eac
             <dd class="min-w-0">
                 {#each shown as entry, i (i)}
                     <p class="type-body truncate">
-                        {#if entry.time}<span class="type-label mr-2 text-(--text-2)">{entry.time}</span
-                            >{/if}{entry.title}
+                        {#if entry.time}<span class="type-label mr-2 text-(--text-2)">
+                                {entry.time}
+                            </span>{/if}{entry.title}
                     </p>
                 {/each}
                 {#if more > 0}

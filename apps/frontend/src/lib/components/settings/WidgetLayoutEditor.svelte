@@ -146,9 +146,9 @@ header/footer strips — shared by the Dashboard and Frame settings.
 {#snippet column(title: string, side: 'left' | 'right', items: DragItem[])}
     <p class="type-label mb-2 text-(--text-1)">
         {title}
-        {#if maxPerColumn !== undefined}<span class="text-(--text-2)"
-                >· {items.length > maxPerColumn ? 'swap' : `${items.length}/${maxPerColumn}`}</span
-            >{/if}
+        {#if maxPerColumn !== undefined}<span class="text-(--text-2)">
+                · {items.length > maxPerColumn ? 'swap' : `${items.length}/${maxPerColumn}`}
+            </span>{/if}
     </p>
     <div
         use:dndzone={{ items, type: dragType, flipDurationMs: 150 }}

@@ -349,9 +349,11 @@
                                                 {formatTime(timeKey(item) ?? '')}
                                             </span>
                                         {/if}
-                                        <span class="type-body text-(--text-1) max-sm:line-clamp-2 sm:block sm:truncate"
-                                            >{calItem.title}</span
+                                        <span
+                                            class="type-body text-(--text-1) max-sm:line-clamp-2 sm:block sm:truncate"
                                         >
+                                            {calItem.title}
+                                        </span>
                                         {#if calItem.description}
                                             <p class="type-label mt-0.5 truncate text-(--text-2)">
                                                 {stripHtml(calItem.description)}

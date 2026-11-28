@@ -142,9 +142,9 @@ Next photo moves the frame on to its next photo now. Today's schedule is
 drawn as a timeline above the rules. Whether the frame is checking in is FrameStatusBar's.
 -->
 {#if modeStore.error}
-    <InlineMessage tone="error" class="mb-4"
-        >Can't reach the Display service — modes can't be changed right now.</InlineMessage
-    >
+    <InlineMessage tone="error" class="mb-4">
+        Can't reach the Display service — modes can't be changed right now.
+    </InlineMessage>
 {/if}
 <div class="@container flex flex-col gap-5">
     <SettingsGroup title="Now">
@@ -326,9 +326,9 @@ drawn as a timeline above the rules. Whether the frame is checking in is FrameSt
                         </IconButton>
                     </span>
                     {#if rule.days.length === 0}
-                        <InlineMessage tone="error" class="w-full"
-                            >Pick at least one day to save this rule.</InlineMessage
-                        >
+                        <InlineMessage tone="error" class="w-full">
+                            Pick at least one day to save this rule.
+                        </InlineMessage>
                     {/if}
                 </div>
             {/each}
@@ -345,8 +345,10 @@ drawn as a timeline above the rules. Whether the frame is checking in is FrameSt
             past midnight. A time with more than one mode steps through them in order, starting on the first, and holds
             its place through quiet hours. Times are in your home’s time zone, set under <a
                 href={settingsHref('home')}
-                class="underline">Home</a
-            >.
+                class="underline"
+            >
+                Home
+            </a>.
         </p>
     </SettingsGroup>
 

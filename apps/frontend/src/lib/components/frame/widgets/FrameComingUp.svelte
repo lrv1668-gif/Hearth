@@ -48,9 +48,9 @@ today, open otherwise), and the title beside.
                             <span class="type-label block leading-tight font-semibold tracking-[0.16em] uppercase">
                                 {railDayLabel(event, now)}
                             </span>
-                            <span class="type-label block leading-tight"
-                                >{eventTime(event.start!, event.is_all_day)}</span
-                            >
+                            <span class="type-label block leading-tight">
+                                {eventTime(event.start!, event.is_all_day)}
+                            </span>
                         </p>
                     {/if}
                     <!-- Each pin draws the rail down to the next pin, so the line spans first to last. -->
@@ -68,8 +68,9 @@ today, open otherwise), and the title beside.
                     <div class="min-w-0 pb-6">
                         {#if narrow}
                             <p class="type-label truncate leading-tight text-(--text-2)">
-                                <span class="font-semibold tracking-[0.16em] uppercase">{railDayLabel(event, now)}</span
-                                >
+                                <span class="font-semibold tracking-[0.16em] uppercase">
+                                    {railDayLabel(event, now)}
+                                </span>
                                 · {eventTime(event.start!, event.is_all_day)}
                             </p>
                         {/if}
