@@ -3,9 +3,8 @@
     import { setLucideProps } from '@lucide/svelte';
     import { page } from '$app/state';
     import { api, type Photo } from '#lib/api.ts';
-    import { loadWeather } from '#lib/stores/WeatherStore.svelte.ts';
     import { loadTasks } from '#lib/stores/TaskStore.svelte.ts';
-    import { dailyLoads } from '#lib/frameLoaders.ts';
+    import { dailyLoads, loadFrameWeather } from '#lib/frameLoaders.ts';
     import { parseFrameLayout, type FrameWidgetId } from '#lib/constants/frameWidgets.ts';
     import { parseFrameTemplate } from '#lib/constants/frameTemplates.ts';
     import { SECOND } from '#lib/utils.ts';
@@ -182,9 +181,9 @@
     }
 
     function dataLoads(): Promise<unknown>[] {
-        if (mode === 'ambient' || mode === 'photo') return [loadWeather(), loadPhoto()];
+        if (mode === 'ambient' || mode === 'photo') return [loadFrameWeather(), loadPhoto()];
         if (mode === 'countdown') return [loadTasks()];
-        if (mode === 'night' || mode === 'weather') return [loadWeather()];
+        if (mode === 'night' || mode === 'weather') return [loadFrameWeather()];
         if (mode === 'note' || mode === 'guest') return [];
         return dailyLoads(activeWidgets, photoParam);
     }
