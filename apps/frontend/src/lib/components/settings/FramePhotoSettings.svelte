@@ -1,23 +1,23 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { Images } from '@lucide/svelte';
-    import { api, type UploadedPhoto } from '#lib/api.ts';
     import { photoCards, photoIntervals } from '#lib/constants/frameModes.ts';
     import { settingsCardId } from '#lib/constants/settingsSections.ts';
     import { AMBIENT_POSITIONS } from '#lib/frame/settings.ts';
+    import { photoAlt } from '#lib/photos.ts';
     import { frameSettings } from '#lib/stores/FrameSettingsStore.svelte.ts';
+    import { ensurePhotos, photosStore } from '#lib/stores/PhotosStore.svelte.ts';
     import Button from '../ui/Button.svelte';
     import PhotoModePicker from './PhotoModePicker.svelte';
     import SegmentedControl from '../ui/SegmentedControl.svelte';
     import SettingsGroup from '../ui/SettingsGroup.svelte';
     import Spinner from '../ui/Spinner.svelte';
 
-    let uploads = $state<UploadedPhoto[]>([]);
-    let loaded = $state(false);
+    // Shared with the My photos card, so an upload or delete there shows here at once
+    const uploads = $derived(photosStore.uploads);
 
-    onMount(async () => {
-        uploads = await api.photos.list();
-        loaded = true;
+    onMount(() => {
+        ensurePhotos();
     });
 
     // Ids that were chosen but have since been deleted don't count
@@ -75,7 +75,9 @@ Saved with the rest of the frame settings.
 
     <SettingsGroup title="Photo mode">
         <p class="type-caption mb-2 text-(--text-2)">
-            {#if !loaded}
+            {#if !photosStore.loaded && photosStore.error}
+                Can’t reach the Photos service to list your uploads.
+            {:else if !photosStore.loaded}
                 <span class="inline-flex items-center gap-1.5"><Spinner />Loading your photos…</span>
             {:else if uploads.length === 0}
                 No uploads yet — add some under <a href="#{settingsCardId('My photos')}" class="underline">My photos</a
@@ -89,8 +91,14 @@ Saved with the rest of the frame settings.
         </p>
         {#if uploads.length > 0}
             <div class="flex flex-wrap items-center gap-2">
-                {#each picked.slice(0, STRIP_MAX) as u (u.id)}
-                    <img src={u.thumb_url} alt={u.caption ?? ''} class="size-12 rounded-lg object-cover" />
+                {#each picked.slice(0, STRIP_MAX) as u, i (u.id)}
+                    <img
+                        src={u.thumb_url}
+                        alt={photoAlt(u, i, chosen)}
+                        loading="lazy"
+                        decoding="async"
+                        class="size-12 rounded-lg bg-(--surface) object-cover"
+                    />
                 {/each}
                 {#if chosen > STRIP_MAX}
                     <span class="type-label px-1 text-(--text-2) tabular-nums">+{chosen - STRIP_MAX}</span>

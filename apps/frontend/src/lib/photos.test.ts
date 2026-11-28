@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     checkPhotoFiles,
     isGroupPicked,
+    photoAlt,
     photoQuery,
     pickPhotoIn,
     toggleGroup,
@@ -14,6 +15,14 @@ describe('photoQuery', () => {
     it('joins categories, falling back to nature', () => {
         expect(photoQuery(['nature', 'architecture'])).toBe('nature,architecture');
         expect(photoQuery([])).toBe('nature');
+    });
+});
+
+describe('photoAlt', () => {
+    it('uses the caption, else the photo’s place in the collection', () => {
+        expect(photoAlt({ caption: 'Snow day' }, 0, 3)).toBe('Snow day');
+        expect(photoAlt({ caption: null }, 2, 12)).toBe('Photo 3 of 12');
+        expect(photoAlt({ caption: '  ' }, 0, 1)).toBe('Photo 1 of 1');
     });
 });
 

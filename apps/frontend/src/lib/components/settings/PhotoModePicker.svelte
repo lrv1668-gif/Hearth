@@ -2,7 +2,7 @@
     import { onMount, untrack } from 'svelte';
     import { Check, Plus } from '@lucide/svelte';
     import { api, type PhotoGroup, type UploadedPhoto } from '#lib/api.ts';
-    import { isGroupPicked, pickPhotoIn, toggleGroup, type PickMode } from '#lib/photos.ts';
+    import { isGroupPicked, photoAlt, pickPhotoIn, toggleGroup, type PickMode } from '#lib/photos.ts';
     import { frameSettings } from '#lib/stores/FrameSettingsStore.svelte.ts';
     import Button from '../ui/Button.svelte';
     import Chip from '../ui/Chip.svelte';
@@ -204,16 +204,24 @@ Groups live in the Photos service; the picks are saved with the frame settings.
 
     <div class="@container">
         <div class="grid grid-cols-4 gap-2 @sm:grid-cols-6">
-            {#each uploads as u (u.id)}
+            {#each uploads as u, i (u.id)}
                 {@const on = frameSettings.photoIds.includes(u.id)}
+                <!-- The image's alt names the button -->
                 <button
                     onclick={(e) => clickPhoto(u.id, e)}
                     aria-pressed={on}
-                    aria-label={u.caption ?? 'Photo'}
-                    class="relative aspect-square overflow-hidden rounded-lg border-2 transition-all
-                        {on ? 'border-(--accent)' : 'border-transparent opacity-70 hover:opacity-100'}"
+                    class="relative aspect-square overflow-hidden rounded-lg border-2 bg-(--surface) transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)
+                        {on
+                        ? 'border-(--accent)'
+                        : 'border-transparent opacity-70 hover:opacity-100 focus-visible:opacity-100'}"
                 >
-                    <img src={u.thumb_url} alt="" class="absolute inset-0 h-full w-full object-cover" />
+                    <img
+                        src={u.thumb_url}
+                        alt={photoAlt(u, i, uploads.length)}
+                        loading="lazy"
+                        decoding="async"
+                        class="absolute inset-0 h-full w-full object-cover"
+                    />
                     {#if on}
                         <span class="absolute top-1 right-1 rounded-full bg-(--accent) p-0.5 text-(--accent-fg)">
                             <Check class="icon-xs" />
