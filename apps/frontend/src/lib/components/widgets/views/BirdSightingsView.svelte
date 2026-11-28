@@ -29,8 +29,9 @@ the e-paper frame. Gaps are in em, so they grow with the frame's larger type.
                     {s.common_name}
                     {#if s.is_notable}<span
                             class="type-label ml-[0.5em] font-semibold tracking-wide text-(--accent) uppercase"
-                            >Rare</span
-                        >{/if}
+                        >
+                            Rare
+                        </span>{/if}
                 </p>
                 <p class="type-label truncate text-(--text-2)" title={s.location}>
                     {shortLocation(s.location)} · {distanceLabel(s.distance_mi)}, {dayLabel(s.observed_at, now)}

@@ -29,13 +29,14 @@
             <li class="flex items-baseline gap-6">
                 <span class="shrink-0 translate-y-0.5 border-3 border-(--border) {large ? 'h-9 w-9' : 'h-6.5 w-6.5'}"
                 ></span>
-                <span class="min-w-0 truncate {large ? 'type-subtitle' : 'type-body'} {task.due_time ? '' : 'flex-1'}"
-                    >{task.title}</span
-                >
+                <span class="min-w-0 truncate {large ? 'type-subtitle' : 'type-body'} {task.due_time ? '' : 'flex-1'}">
+                    {task.title}
+                </span>
                 {#if task.due_time}
                     <span class="min-w-6 flex-1 -translate-y-2 border-b-3 border-dotted border-(--border)"></span>
-                    <span class="{large ? 'type-body' : 'type-label'} text-(--text-2)">{formatTime(task.due_time)}</span
-                    >
+                    <span class="{large ? 'type-body' : 'type-label'} text-(--text-2)">
+                        {formatTime(task.due_time)}
+                    </span>
                 {/if}
             </li>
         {/each}

@@ -44,9 +44,9 @@ rail (FrameComingUp).
                     <ul class="space-y-2">
                         {#each day.events as event (event.id)}
                             <li class="grid grid-cols-[--spacing(40)_minmax(0,1fr)] items-baseline gap-6">
-                                <span class="type-label text-right text-(--text-2)"
-                                    >{eventTime(event.start!, event.is_all_day)}</span
-                                >
+                                <span class="type-label text-right text-(--text-2)">
+                                    {eventTime(event.start!, event.is_all_day)}
+                                </span>
                                 <span class="truncate {large ? 'type-subtitle' : 'type-body'}">{event.title}</span>
                             </li>
                         {/each}

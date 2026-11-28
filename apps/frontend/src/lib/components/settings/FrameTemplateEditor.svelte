@@ -76,8 +76,10 @@ the caller shows below it.
                         {#each t.slots as _, i (i)}
                             <span
                                 class="type-caption flex items-center justify-center rounded-sm border border-(--text-3) bg-(--surface-hi) leading-none font-semibold text-(--text-1)"
-                                style="grid-area: s{i}">{i + 1}</span
+                                style="grid-area: s{i}"
                             >
+                                {i + 1}
+                            </span>
                         {/each}
                     {/if}
                 </div>

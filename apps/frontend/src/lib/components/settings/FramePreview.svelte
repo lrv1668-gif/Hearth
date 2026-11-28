@@ -358,8 +358,10 @@ frame shows), an optional full-size button and the frame URL.
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="font-mono break-all text-(--text-2) underline">{url}</a
+                class="font-mono break-all text-(--text-2) underline"
             >
+                {url}
+            </a>
         </Disclosure>
     </div>
 </div>

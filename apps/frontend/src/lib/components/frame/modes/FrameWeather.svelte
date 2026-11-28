@@ -107,8 +107,9 @@ week a day per row.
                             </p>
                             <!-- The band sits beside the value, wrapping under it only when it must. -->
                             <p class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                                <span class="type-title leading-none font-semibold whitespace-nowrap">{tile.value}</span
-                                >
+                                <span class="type-title leading-none font-semibold whitespace-nowrap">
+                                    {tile.value}
+                                </span>
                                 {#if tile.detail}
                                     <span class="type-label leading-tight text-(--text-2)">{tile.detail}</span>
                                 {/if}
@@ -125,8 +126,10 @@ week a day per row.
                     {#each labels as label (label.index)}
                         <span
                             class="absolute bottom-0 -translate-x-1/2 leading-none"
-                            style:left="{points[label.index].x}%">{Math.round(label.hour.temperature)}°</span
+                            style:left="{points[label.index].x}%"
                         >
+                            {Math.round(label.hour.temperature)}°
+                        </span>
                     {/each}
                 </div>
                 <div class="strip relative">
