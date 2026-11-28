@@ -70,9 +70,9 @@ under it where the column is too narrow.
                     {@const Icon = weatherIcon(day.weather_code)}
                     {@render weekday(day)}
                     <Icon class="icon-md shrink-0 text-(--text-2)" />
-                    <span
-                        >{#if chances[i] !== null || day.expected}{@render chance(chances[i], day.expected)}{/if}</span
-                    >
+                    <span>
+                        {#if chances[i] !== null || day.expected}{@render chance(chances[i], day.expected)}{/if}
+                    </span>
                     {@render range(day, bars[i])}
                 {/each}
             </div>

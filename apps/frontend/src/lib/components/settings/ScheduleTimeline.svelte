@@ -51,8 +51,10 @@ spans come from Display (GET /display/mode/day), which resolves them as the fram
                 <span
                     class="type-caption truncate px-1 {span.rule === null
                         ? 'text-(--text-2)'
-                        : 'font-semibold text-(--text-1)'}">{text}</span
+                        : 'font-semibold text-(--text-1)'}"
                 >
+                    {text}
+                </span>
             </div>
         {/each}
         {#each quietSpans as [a, b] (a)}
