@@ -9,7 +9,7 @@ import { clearOverride } from './ModeStore.svelte.ts';
  */
 class PhotosStore {
     uploads = $state<UploadedPhoto[]>([]);
-    /** True once a load finished, so an empty list means "none" rather than "not yet". */
+    /** True once a load answered, so an empty list means "none" rather than "not yet". */
     loaded = $state(false);
     /** The last load couldn't reach the Photos service; the last good list is kept. */
     error = $state(false);
