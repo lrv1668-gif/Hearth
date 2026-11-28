@@ -129,7 +129,7 @@ The `/settings` route is implemented and currently houses the theme picker, the 
 
 All screens are usable one-handed on a phone. No dense forms.
 
-The frame's four buttons cover the quick actions without a phone: refresh now, Ambient ↔ Daily, and Color ↔ B&W (see `HARDWARE.md`).
+The frame's four buttons cover the quick actions without a phone: refresh now, Ambient ↔ Daily, and Color ↔ B&W (see `HARDWARE.md`). From a phone, Settings → Frame → Mode has a **Next photo** button while the frame shows Ambient or Photo: the frame moves on to its next photo now.
 
 ### Display Mode Transitions
 
