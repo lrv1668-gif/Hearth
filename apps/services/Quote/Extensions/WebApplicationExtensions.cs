@@ -14,7 +14,8 @@ public static class WebApplicationExtensions
         IsFailSafeEnabled = true,
         FailSafeMaxDuration = TimeSpan.FromHours(24),
         FactorySoftTimeout = HearthCache.SoftTimeout,
-        EagerRefreshThreshold = HearthCache.EagerRefresh,
+        // No eager refresh: one late in the day could fetch tomorrow's quote early (ZenQuotes'
+        // day needn't match the household's) and redraw the frame mid-evening
     };
 
     public static void InitializeWebAppForQuote(this WebApplication app)
@@ -25,10 +26,14 @@ public static class WebApplicationExtensions
 
     private static void AddQuoteEndpoints(this WebApplication app)
     {
-        app.MapGet("/quote", async (IFusionCache cache, QuoteFetcher fetcher, CancellationToken ct) =>
+        // Held until the household's midnight, so the quote turns over with the day at home
+        // rather than at UTC midnight (the afternoon in the Americas)
+        app.MapGet("/quote", async (
+            IFusionCache cache, QuoteFetcher fetcher, HomeLocationClient home, TimeProvider clock, CancellationToken ct) =>
         {
-            var now = DateTime.UtcNow;
-            var options = CacheOptions.Duplicate(QuoteCacheExpiry.NextMidnightUtc(now) - now);
+            var now = clock.GetUtcNow();
+            var zone = HouseholdDay.Zone((await home.GetAsync(ct)).TimeZone);
+            var options = CacheOptions.Duplicate(HouseholdDay.NextMidnight(now, zone) - now);
 
             try
             {

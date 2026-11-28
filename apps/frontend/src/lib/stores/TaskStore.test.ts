@@ -3,7 +3,7 @@ import { mockFetch } from '#lib/test/fetch.ts';
 import { task } from '#lib/test/fixtures.ts';
 import { addTask, editTask, loadTasks, removeTask, taskStore, toggleTask } from './TaskStore.svelte.ts';
 
-const { respond, unreachable, call } = mockFetch();
+const { fetchMock, respond, unreachable, call } = mockFetch();
 
 beforeEach(() => {
     taskStore.tasks = [task({ id: 1 }), task({ id: 2 })];
@@ -49,6 +49,21 @@ describe('loadTasks', () => {
         respond(200, []);
         await loadTasks();
         expect(taskStore.loaded).toBe(true);
+    });
+
+    it('drops a list fetched before a write that landed meanwhile', async () => {
+        // The poll's list is slow; a tick goes out and lands before it
+        let answerList!: (r: Response) => void;
+        fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerList = resolve)));
+        const polling = loadTasks();
+
+        respond(200, task({ id: 1, done: true }));
+        await toggleTask(task({ id: 1 }));
+
+        answerList(new Response(JSON.stringify([task({ id: 1 }), task({ id: 2 })]), { status: 200 }));
+        await polling;
+
+        expect(taskStore.tasks.find((t) => t.id === 1)?.done).toBe(true);
     });
 
     it('keeps the last good list when the network is down', async () => {

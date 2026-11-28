@@ -4,8 +4,12 @@ using SpotifyAPI.Web.Http;
 namespace Spotify;
 
 public sealed class SpotifyClientService(
-    SpotifyStore store, IConfiguration config, IHttpClientFactory? httpClients = null)
+    SpotifyStore store, IConfiguration config, IHttpClientFactory? httpClients = null, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
     /// <summary>The named <see cref="HttpClient"/> Spotify API calls go through.</summary>
     public const string HttpClientName = "spotify";
 
@@ -18,7 +22,7 @@ public sealed class SpotifyClientService(
         if (token is null) return null;
 
         // Use actual remaining seconds; negative value ensures IsExpired = true for stale tokens
-        var secondsRemaining = (int)(token.ExpiresAt - DateTime.UtcNow).TotalSeconds;
+        var secondsRemaining = (int)(token.ExpiresAt - UtcNow).TotalSeconds;
 
         var initialResponse = new AuthorizationCodeTokenResponse
         {
@@ -34,7 +38,7 @@ public sealed class SpotifyClientService(
             store.Save(
                 refreshed.AccessToken,
                 refreshed.RefreshToken ?? token.RefreshToken,
-                DateTime.UtcNow.AddSeconds(refreshed.ExpiresIn),
+                UtcNow.AddSeconds(refreshed.ExpiresIn),
                 refreshed.Scope ?? token.Scope);
 
         var clientConfig = SpotifyClientConfig
@@ -55,7 +59,7 @@ public sealed class SpotifyClientService(
         store.Save(
             response.AccessToken,
             response.RefreshToken,
-            DateTime.UtcNow.AddSeconds(response.ExpiresIn),
+            UtcNow.AddSeconds(response.ExpiresIn),
             response.Scope);
     }
 }

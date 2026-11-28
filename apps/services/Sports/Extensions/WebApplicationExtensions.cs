@@ -35,7 +35,7 @@ public static class WebApplicationExtensions
         // Saves the team's names and logo with it, so the list shows without asking ESPN
         app.MapPost("/sports/followed", async (FollowRequest req, FollowedTeamStore store, SportsService sports, CancellationToken ct) =>
         {
-            if (Leagues.Find(req.League) is not { } league) return Results.BadRequest("unknown league");
+            if (Leagues.Find(req.League) is not { } league) return Results.BadRequest(new { error = "unknown league" });
             List<Team> teams;
             try
             {

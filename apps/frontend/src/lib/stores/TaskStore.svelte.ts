@@ -8,10 +8,16 @@ import { api, type CreateTaskInput, type Task } from '../api';
 // screen is what was there before it; cleared by the next one that does.
 export const taskStore = $state({ tasks: [] as Task[], error: false, loaded: false, saveError: false });
 
+// Writes started so far: a list fetched before one would undo it on screen
+let writes = 0;
+
 // A failed refresh keeps the tasks already on screen
 export async function loadTasks() {
+    const before = writes;
     const tasks = await api.tasks.list();
     taskStore.loaded = true;
+    // An add, tick or delete went out while this was in flight; the next poll has it
+    if (tasks && writes !== before) return;
     if (!tasks) {
         taskStore.error = taskStore.tasks.length === 0;
         return;
@@ -22,6 +28,7 @@ export async function loadTasks() {
 
 /** Runs a write, leaving the list as it was and raising `saveError` when it fails. */
 async function save<T>(write: () => Promise<T>): Promise<T | null> {
+    writes++;
     try {
         const result = await write();
         taskStore.saveError = false;

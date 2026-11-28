@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { autosave } from '#lib/autosave.svelte.ts';
 import { api, type AmbientPosition, type FrameSettings } from '#lib/api.ts';
 import {
     DEFAULT_AMBIENT_POSITION,
@@ -54,8 +55,6 @@ import {
 /** Where SettingsStore parks frame settings it finds in an old localStorage snapshot,
  *  so they can be moved to the Display service once (see loadFrameSettings). */
 export const LEGACY_FRAME_SETTINGS_KEY = 'hearth-frame-legacy';
-
-const SAVE_DELAY_MS = 400;
 
 /**
  * The e-paper frame's look, Daily layout and Ambient photos. One shared copy lives in
@@ -246,31 +245,19 @@ async function migrateLegacy() {
 
 /**
  * Saves every change back to the Display service, debounced so dragging the split or
- * a widget sends one request. Call once the settings have loaded (it skips the
- * initial values); returns the cleanup for onMount.
+ * a widget sends one request, and retried until it lands. Call once the settings have
+ * loaded (it skips the initial values); returns the cleanup for onMount.
  */
 export function syncFrameSettings(): () => void {
-    let last = JSON.stringify(frameSettings.snapshot());
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = $effect.root(() => {
-        $effect(() => {
-            const next = frameSettings.snapshot();
-            const json = JSON.stringify(next);
-            if (json === last || frameSettings.error) return;
-            clearTimeout(timer);
-            timer = setTimeout(async () => {
-                try {
-                    await api.display.saveSettings(next);
-                    last = json;
-                    frameSettings.saves++;
-                } catch {
-                    frameSettings.error = true;
-                }
-            }, SAVE_DELAY_MS);
-        });
+    return autosave({
+        snapshot: () => frameSettings.snapshot(),
+        save: (next) => api.display.saveSettings(next),
+        // A failed load: saving now would put the defaults over the real settings
+        canSave: () => !frameSettings.error,
+        onSaved: () => {
+            frameSettings.error = false;
+            frameSettings.saves++;
+        },
+        onFailed: () => (frameSettings.error = true),
     });
-    return () => {
-        clearTimeout(timer);
-        stop();
-    };
 }

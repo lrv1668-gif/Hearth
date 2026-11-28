@@ -360,7 +360,7 @@ The `tasks` service handles full CRUD for household tasks with optional due date
 | `PUT`    | `/tasks/{id}` | Replace done status, title, due date, due time, description, and assignee — a null clears it |
 | `DELETE` | `/tasks/{id}` | Delete a task; `?series=true` deletes it and every later instance of its recurring series   |
 
-`POST` and `PUT` answer `400` with the reason (`TaskValidation`): a title is required (at most 200 characters; description 2000, assignee 100) and `due_time` is `HH:mm`. On `POST`, `recurrence_unit` is `day`, `week` or `month` and needs a due date, `recurrence_interval` is 1–365, `recurrence_days` (weekly only) lists `Mon`–`Sun` each once, `recurrence_end_date` isn't before the due date, and a countdown can't repeat.
+`POST` and `PUT` answer `400 { error }` with the reason (`TaskValidation`): a title is required (at most 200 characters; description 2000, assignee 100) and `due_time` is `HH:mm`. On `POST`, `recurrence_unit` is `day`, `week` or `month` and needs a due date, `recurrence_interval` is 1–365, `recurrence_days` (weekly only) lists `Mon`–`Sun` each once, `recurrence_end_date` isn't before the due date, and a countdown can't repeat.
 
 ### Recurrence Model
 
@@ -466,14 +466,14 @@ Place these in `apps/services/Weather/.env`. Docker Compose loads the file via `
 
 ## Spotify Service
 
-The `spotify` service handles OAuth 2.0 authorization with Spotify and exposes now-playing data and the listening history behind the frame's Last Played card. It stores a single token row in SQLite — only one Spotify account is linked at a time. Tokens are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being persisted, and auto-refreshed on each `now-playing` request via `AuthorizationCodeAuthenticator`. A row that fails to decrypt (e.g. written before encryption was introduced) is treated as absent, forcing re-auth. `/spotify/auth` issues its `state` from an `OAuthStateStore`, and `/spotify/callback` rejects one that's unknown, used or expired. The login asks for `SpotifyScopes.Required` (currently playing, playback state, recently played, top artists), and the row keeps the scope string Spotify granted (`scope`, carried over when a refresh response omits it). A login saved with fewer — including every one saved before the column existed, where it is NULL — reports `needs_reconnect`, and Settings → Connections shows a Reconnect button.
+The `spotify` service handles OAuth 2.0 authorization with Spotify and exposes now-playing data and the listening history behind the frame's Last Played card. It stores a single token row in SQLite — only one Spotify account is linked at a time. Tokens are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being persisted, and auto-refreshed on each `now-playing` request via `AuthorizationCodeAuthenticator`. A row that fails to decrypt (e.g. written before encryption was introduced) is treated as absent, forcing re-auth. `/spotify/auth` issues its `state` from an `OAuthStateStore`, and `/spotify/callback` rejects one that's unknown, used or expired. When the household declines on Spotify's page (`?error=access_denied`) or the token exchange fails (a client secret that doesn't match), the callback redirects to `/settings?section=connections&spotify_error=<code>` and the Spotify card explains it, like Calendar's `calendar_error`. The login asks for `SpotifyScopes.Required` (currently playing, playback state, recently played, top artists), and the row keeps the scope string Spotify granted (`scope`, carried over when a refresh response omits it). A login saved with fewer — including every one saved before the column existed, where it is NULL — reports `needs_reconnect`, and Settings → Connections shows a Reconnect button.
 
 ### Endpoints
 
 | Method   | Path                   | Description                                                                              |
 | -------- | ----------------------- | -------------------------------------------------------------------------------------------|
 | `GET`    | `/spotify/auth`        | Begins OAuth flow — redirects the browser to Spotify's authorization page               |
-| `GET`    | `/spotify/callback`    | OAuth callback — exchanges the code for tokens, saves them, redirects to `FRONTEND_URL`  |
+| `GET`    | `/spotify/callback`    | OAuth callback — exchanges the code for tokens, saves them, redirects to `FRONTEND_URL`; a refusal or failed exchange redirects to Settings → Connections with `?spotify_error=` |
 | `GET`    | `/spotify/now-playing` | Returns the current track, or 204 if nothing is playing, or 401 if unauthenticated       |
 | `GET`    | `/spotify/recent`      | Last Played: `{ track: { title, artist, album_name, album_art_url, played_at } \| null, top_artist }` — the latest track in the history (the ≥300px album image) and the top artist over the last ~4 weeks. 204 with neither, 401 unauthenticated, 403 when the login lacks the history scopes, 502 when Spotify can't be reached |
 | `GET`    | `/spotify/status`      | Returns `{ authenticated: bool, needs_reconnect: bool }`                                 |
@@ -575,13 +575,13 @@ The `quote` service fetches the daily quote from the ZenQuotes API and caches it
 | ------ | -------- | -----------------------------------------------------------------|
 | `GET`  | `/quote` | Returns the current day's quote as `{ q: string, a: string }`  |
 
-If the cached quote is from a prior UTC day (or absent), the service re-fetches before responding (a re-fetch slower than a second serves the old quote and finishes in the background). On fetch failure, fail-safe returns the last cached quote (up to 24 hours old); if no quote has been fetched since the service started, it returns 503.
+The quote is held until the household's next local midnight (the zone saved in Settings → Home, read through `HomeLocationClient`; UTC when none is set), so it turns over with the day at home. Past that (or with none cached), the service re-fetches before responding (a re-fetch slower than a second serves the old quote and finishes in the background). On fetch failure, fail-safe returns the last cached quote (up to 24 hours old); if no quote has been fetched since the service started, it returns 503.
 
 ### Caching
 
 | Field  | Value                                          |
 | ------ | ------------------------------------------------|
-| TTL    | Until the next UTC midnight                     |
+| TTL    | Until the household's next local midnight (`HouseholdDay`) |
 | Source | `https://zenquotes.io/api/today`               |
 
 ### Environment variables
@@ -589,6 +589,7 @@ If the cached quote is from a prior UTC day (or absent), the service re-fetches 
 | Variable                | Required | Description                                      |
 | ------------------------ | -------- | ---------------------------------------------------|
 | `ASPNETCORE_HTTP_PORTS` | —        | Set to `8086` in Docker                            |
+| `DISPLAY_URL`           | No       | The Display service, for the household's time zone (set in Compose); without it `TZ`, else UTC |
 
 ### Frontend integration
 
@@ -610,7 +611,7 @@ The `history` service (port 8095, no database) serves Wikipedia's curated "On th
 
 | Field  | Value |
 | ------ | ----- |
-| TTL    | Until the household's next local midnight (`HistoryExpiry`), keyed `onthisday:{date}`; fail-safe within the day |
+| TTL    | Until the household's next local midnight (`HouseholdDay`), keyed `onthisday:{date}`; fail-safe within the day |
 | Source | Wikimedia feed API — content is CC BY-SA, so the widget always shows "From Wikipedia · CC BY-SA" |
 
 ### Environment variables
@@ -632,9 +633,9 @@ The `rss` service fetches articles from one or more user-configured RSS/Atom fee
 
 | Method | Path            | Description                                                                                |
 | ------ | ---------------- | ----------------------------------------------------------------------------------------------|
-| `GET`  | `/rss/articles` | Accepts one or more `url` query params and a `count` (default 10); returns a `RssFeedGroup[]` sorted by publish date |
+| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]` sorted by publish date |
 
-Every supplied `url` is validated by `FeedUrlValidator` before any fetch (SSRF protection): only absolute `http`/`https` URLs are accepted, and the host — after DNS resolution when it is not an IP literal — must resolve exclusively to publicly routable addresses. Loopback, RFC 1918 private, link-local (including the `169.254.169.254` cloud metadata IP), CGNAT, multicast, and the IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped) are rejected. Any invalid or disallowed URL causes the endpoint to return `400 Bad Request` with an `error` message.
+Every supplied `url` is validated by `FeedUrlValidator` before any fetch (SSRF protection): only absolute `http`/`https` URLs are accepted, and the host — after DNS resolution when it is not an IP literal — must resolve exclusively to publicly routable addresses. Loopback, RFC 1918 private, link-local (including the `169.254.169.254` cloud metadata IP), CGNAT, multicast, and the IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped) are rejected, as is an IPv6 address carrying a disallowed IPv4 one (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, IPv4-compatible `::a.b.c.d`). A response over 5 MB fails the fetch. Any invalid or disallowed URL causes the endpoint to return `400 Bad Request` with an `error` message.
 
 `GET /rss/headlines` takes the same `url` params (validated the same way) and a `count` (default 8, at most 20) and returns `Headline[]` (`title`, `feed_title`, `published_at` — ISO 8601 UTC or null) for the frame's Headlines. `Headlines.Pick` parses each feed's dates (RFC 822 or ISO 8601), sorts newest first and takes from each feed in turn, freshest feed first, so one busy feed can't fill the column. The pick is cached per clock hour (keyed by a hash of the URLs and count) until the top of the next hour, so the panel redraws for news at most hourly even as the feeds update underneath.
 
@@ -686,7 +687,7 @@ public interface ICalendarProvider
 | `GET`    | `/calendar/google/auth`                    | Validate env vars, generate CSRF state, redirect to Google               |
 | `GET`    | `/calendar/google/callback`                | Validate state, exchange code for tokens, redirect to frontend. If Google refuses (consent declined, or `invalid_client` for a wrong client secret), logs it and redirects to `/settings?section=connections&calendar_error=<code>`, which the Calendar card explains |
 | `GET`    | `/calendar/google/status`                  | `{ authenticated: bool }`                                                 |
-| `DELETE` | `/calendar/google/auth`                    | Clear token + items cache (disconnect)                                   |
+| `DELETE` | `/calendar/google/auth`                    | Clear the token and the cached items (disconnect)                        |
 | `GET`    | `/calendar/items`                          | Aggregated `CalendarItem[]` from all connected providers (each cached — see Caching) |
 | `POST`   | `/calendar/items/refresh`                  | Makes the next `/calendar/items` ask every provider again (Settings' Refresh button) |
 | `PATCH`  | `/calendar/google/tasks/{listId}/{taskId}` | Toggle Google Task completion, invalidate cache                          |
@@ -705,14 +706,6 @@ CREATE TABLE IF NOT EXISTS calendar_tokens (
     access_token  TEXT NOT NULL,
     refresh_token TEXT NOT NULL,
     expires_at    TEXT NOT NULL   -- ISO 8601
-);
-
--- Cached item JSON per provider, 5-minute TTL, served only for the from/to it was fetched for
-CREATE TABLE IF NOT EXISTS calendar_items_cache (
-    provider    TEXT PRIMARY KEY,
-    items_json  TEXT NOT NULL,
-    cached_at   TEXT NOT NULL,    -- ISO 8601
-    range       TEXT              -- "<from>/<to>" (ISO 8601 UTC); NULL on rows from before it, read as stale
 );
 
 -- Calendars subscribed to by link. `url` is encrypted like the tokens (protector purpose
@@ -736,7 +729,7 @@ CREATE TABLE IF NOT EXISTS calendar_ics_feeds (
 
 ### Caching
 
-Google: `GetItemsAsync` fetches Google Calendar events and Google Tasks in parallel, merges them, and caches the result for 5 minutes in `calendar_items_cache`. Toggling a task (`SetTaskCompletedAsync`) invalidates the cache so the next `/calendar/items` fetch reflects the change.
+Google: `GetItemsAsync` fetches Google Calendar events and Google Tasks in parallel, merges them, and holds the result in FusionCache (L2 in `calendar.db`) for 5 minutes under `google:items`. Any failure — an API error, a token that won't refresh — throws, so fail-safe keeps serving the last good copy for up to a day (retrying every minute) and `UpstreamFailures` names `google` in Settings → Diagnostics; with nothing cached, Google contributes no items. Toggling a task (`SetTaskCompletedAsync`) and `POST /calendar/google/refresh` expire the entry, keeping the old copy as the fail-safe; a new sign-in and `DELETE /calendar/google/auth` remove it. Migrate drops the `calendar_items_cache` table that used to hold it.
 
 Calendar links: each calendar's expanded items are held by FusionCache (L2 in `calendar.db`) for 15 minutes under `ics:<id>`. A failed refresh keeps serving the last good copy for up to a day, retrying every 5 minutes; a calendar that has never been read successfully contributes nothing and is logged by name (never by link). `POST /calendar/items/refresh` expires the entries without dropping the fail-safe copies.
 
@@ -894,7 +887,7 @@ The mode ids live in `Records/FrameModes.cs` and `apps/frontend/src/lib/constant
 
 ### Renderer sidecar
 
-`apps/renderer/` is a small Node container (not a .NET service — Playwright needs Node and Chromium's system libraries, which the chiseled image lacks) built on the official multi-arch Playwright image. `GET /render?path=/frame?…&width=&height=&dither=ordered|errorDiffusion|none&kernel=&palette=color|bw&look=screen|paper&tz=&rotate=0|90|180|270` loads the frame from `FRAME_BASE_URL` (`http://caddy` — Caddy's `:80` site serves the frontend and the API routes the page calls), waits for `[data-ready="true"]` (40 s for load and ready together, then `504`; an error page fails at once with `502`), screenshots it (with subpixel text antialiasing off, so glyph edges don't dither into stray inks) and dithers it (`dither.mjs`, see `HARDWARE.md` step 2 for why each method). Under `ordered`, each element marked `data-dither="diffuse"` (Daily's photo and album art) has its content box — inside its border, rounded inwards to whole pixels — error-diffused on its own with `kernel` and pasted over the ordered page. The browser draws in the request's `tz` (an IANA zone, checked with `Intl` — `400` if unknown; Display sends the saved home zone), else `infra/.env`'s `TZ` (UTC when unset or invalid, with an error logged), since the frame's date and clock come from the browser (`timezone.mjs`). One render runs at a time with at most one waiting (`503` beyond that), and a render whose client has disconnected is dropped. Each render has a hard 50 s deadline covering every step (`queue.mjs`): one that runs past it — e.g. stuck in a Chromium call with no timeout of its own — fails with `504`, Chromium is killed and relaunched for the next render, and the queue moves on instead of answering `503` until a restart. An unknown `kernel` is a `400` (epdoptimize would otherwise quietly use Floyd–Steinberg). `palette=bw` greys the screenshot by luma and dithers it to black and white alone — a mid-grey is nearest blue and green, so the six-ink set would speckle it. `rotate` turns the result clockwise, pixel for pixel (`rotate.mjs`), after dithering — Display's panel render uses it for portrait frames; the preview stays upright. It only accepts `/frame` paths and has no Caddy route. Tests: `cd apps/renderer && npm test`.
+`apps/renderer/` is a small Node container (not a .NET service — Playwright needs Node and Chromium's system libraries, which the chiseled image lacks) built on the official multi-arch Playwright image. `GET /render?path=/frame?…&width=&height=&dither=ordered|errorDiffusion|none&kernel=&palette=color|bw&look=screen|paper&tz=&rotate=0|90|180|270` loads the frame from `FRAME_BASE_URL` (`http://caddy` — Caddy's `:80` site serves the frontend and the API routes the page calls), waits for `[data-ready="true"]` (40 s for load and ready together, then `504`; an error page fails at once with `502`), screenshots it (with subpixel text antialiasing off, so glyph edges don't dither into stray inks) and dithers it (`dither.mjs`, see `HARDWARE.md` step 2 for why each method). Under `ordered`, each element marked `data-dither="diffuse"` (Daily's photo and album art) has its content box — inside its border, rounded inwards to whole pixels — error-diffused on its own with `kernel` and pasted over the ordered page. The browser draws in the request's `tz` (an IANA zone, checked with `Intl` — `400` if unknown; Display sends the saved home zone), else `infra/.env`'s `TZ` (UTC when unset or invalid, with an error logged), since the frame's date and clock come from the browser (`timezone.mjs`). One render runs at a time with at most one waiting (`503` beyond that), and a render whose client has disconnected is dropped. Each render has a hard 50 s deadline covering every step (`queue.mjs`): one that runs past it — e.g. stuck in a Chromium call with no timeout of its own — fails with `504`, Chromium is killed and relaunched for the next render, and the queue moves on instead of answering `503` until a restart. An unknown `kernel` is a `400` (epdoptimize would otherwise quietly use Floyd–Steinberg). `palette=bw` greys the screenshot by luma and dithers it to black and white alone — a mid-grey is nearest blue and green, so the six-ink set would speckle it. `rotate` turns the result clockwise, pixel for pixel (`rotate.mjs`), after dithering — Display's panel render uses it for portrait frames; the preview stays upright. It only accepts `/frame` paths and has no Caddy route. `GET /health` answers `200` for Compose's health check, which runs it with `node -e fetch(…)` (the image has no curl or wget). Tests: `cd apps/renderer && npm test`.
 
 Settings → Frame's preview has a Live / Screen / Paper switch: Live is the `/frame` iframe; Screen and Paper show `/display/preview`, rendered 600 ms after the settings stop changing and only while one of them is selected.
 
@@ -1029,7 +1022,7 @@ The routes live in a `(hearth)` snippet that two sites import:
 - **`:80`** serves plain HTTP on any hostname. `auto_https disable_redirects` stops Caddy from redirecting the HTTPS hostname to HTTPS, so LAN clients like the frame keep working over HTTP.
 - **`{$HEARTH_HOST:localhost}`** serves HTTPS with `tls internal`, using a certificate from Caddy's own local CA. `HEARTH_HOST` comes from `infra/.env`. Browsers warn until that CA is trusted. Its root certificate is at `/data/caddy/pki/authorities/local/root.crt` in the `caddy-data` volume.
 
-Hearth has no login, so the snippet opens by refusing cross-site writes: any request other than `GET`/`HEAD`/`OPTIONS` that a browser labels `Sec-Fetch-Site: cross-site` is rewritten to `/cross-site-blocked`, which answers `403`. Services set no CORS, so browsers already preflight (and block) another site's JSON writes; this covers the requests they don't preflight — a multipart photo upload and the body-less `POST`s behind the frame's buttons. Clients that aren't browsers (inkypull, `curl`) send no such header and are unaffected. It is not access control: anyone on the network can still reach every route.
+Hearth has no login, so the snippet opens by refusing writes from anywhere else: any request other than `GET`/`HEAD`/`OPTIONS` whose `Sec-Fetch-Site` is anything but `same-origin` or `none` (a request the person made themselves) is rewritten to `/cross-site-blocked`, which answers `403` — `same-site` included, so another app on another port of the same host, or a sibling subdomain, is refused too. `GET /display/preview` gets the same check, since each request is a full Chromium capture another page's `<img>` could queue. Services set no CORS, so browsers already preflight (and block) another site's JSON writes; this covers the requests they don't preflight — a multipart photo upload and the body-less `POST`s behind the frame's buttons. Clients that aren't browsers (inkypull, `curl`) send no such header and are unaffected. It is not access control: anyone on the network can still reach every route.
 
 The Caddy config is the same in development and production — the only difference is that `frontend:3000` points to the Vite dev server in dev and the Node production server in prod.
 
@@ -1077,7 +1070,7 @@ Deployed hosts never build: they pull images that CI publishes.
 
 1. **CI publishes.** The `publish-images` job in `.github/workflows/ci.yml` runs on pushes to `main` once the backend and frontend jobs pass. It builds every service for `linux/amd64` and `linux/arm64` and pushes `ghcr.io/<owner>/hearth-<service>` tagged `latest` and `sha-<short>`. GHCR packages start out private.
 2. **The host pulls.** Use a 64-bit OS, since only amd64 and arm64 images are published. Install Docker and add your user to the `docker` group (`sudo usermod -aG docker <user>`). Clone the repo as that user (to `/opt/hearth`, or adjust the path in `infra/deploy/hearth-update.service`) and set `User=` in that unit to the same user, copy `infra/.env.example` to `infra/.env` and fill it in, and copy each `apps/services/<Service>/.env` over by hand. Secrets never enter an image (`.dockerignore` excludes `.env`) or git. If the repo or packages are private, run `docker login ghcr.io` once as that user with a personal access token that has `read:packages`, and give `git` a read-only deploy key.
-3. **It keeps itself current.** `infra/deploy/update.sh` runs `git pull --ff-only`, then, from `infra/`, `docker compose -f docker-compose.yml pull`, then `up -d --no-build --remove-orphans`, and prunes dangling images. Compose only recreates containers whose image or config changed. Caddy is restarted only when the pull changed the `infra/Caddyfile`, because `up` doesn't watch bind mounts. Install the timer to run it every 5 minutes:
+3. **It keeps itself current.** `infra/deploy/update.sh` runs `git pull --ff-only`, then, from `infra/`, `docker compose -f docker-compose.yml pull` — if that fails (CI hasn't published a new service's image yet, or the registry is unreachable), it resets the checkout to where it was and exits, so the next run picks the change up — then `up -d --no-build --remove-orphans`, and prunes dangling images. Compose only recreates containers whose image or config changed. Caddy is restarted only when the pull changed the `infra/Caddyfile`, because `up` doesn't watch bind mounts. Install the timer to run it every 5 minutes:
 
    ```bash
    sudo cp infra/deploy/hearth-update.service infra/deploy/hearth-update.timer /etc/systemd/system/

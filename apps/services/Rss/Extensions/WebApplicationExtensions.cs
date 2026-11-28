@@ -6,6 +6,12 @@ namespace Rss.Extensions;
 
 public static class WebApplicationExtensions
 {
+    /// <summary>The most feeds one request may ask for — Settings → Dashboard holds at most 50.</summary>
+    internal const int MaxFeeds = 50;
+
+    /// <summary>The most articles per feed /rss/articles returns.</summary>
+    internal const int MaxArticles = 50;
+
     public static void InitializeWebAppForRss(this WebApplication app)
     {
         // Articles used to be cached in their own table; FusionCache's L2 holds them now
@@ -21,6 +27,8 @@ public static class WebApplicationExtensions
         {
             if (url is null || url.Length == 0)
                 return Results.Ok(Array.Empty<FeedGroup>());
+            if (TooMany(url) is { } tooMany) return tooMany;
+            count = Math.Clamp(count, 1, MaxArticles);
 
             var pinned = await Task.WhenAll(url.Select(validator.ResolvePinnedAddressAsync));
             if (Disallowed(app, url, pinned) is { } rejected) return rejected;
@@ -48,6 +56,7 @@ public static class WebApplicationExtensions
         {
             if (url is null || url.Length == 0)
                 return Results.Ok(Array.Empty<Headline>());
+            if (TooMany(url) is { } tooMany) return tooMany;
 
             var pinned = await Task.WhenAll(url.Select(validator.ResolvePinnedAddressAsync));
             if (Disallowed(app, url, pinned) is { } rejected) return rejected;
@@ -57,6 +66,9 @@ public static class WebApplicationExtensions
             return Results.Ok(picked);
         });
     }
+
+    private static IResult? TooMany(string[] url) =>
+        url.Length > MaxFeeds ? Results.BadRequest(new { error = $"at most {MaxFeeds} feeds per request" }) : null;
 
     private static IResult? Disallowed(WebApplication app, string[] url, System.Net.IPAddress?[] pinned)
     {

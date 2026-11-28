@@ -238,7 +238,13 @@ export const display = {
     /** Throws HomeSettingsRejected with Display's reason on a 400. */
     saveHome: async (home: HomeSettings): Promise<HomeSettings> => {
         const res = await sendJson('PUT', '/display/home', home);
-        if (res.status === 400) throw new HomeSettingsRejected(await res.json().catch(() => 'invalid settings'));
+        if (res.status === 400) {
+            const reason = await res.json().then(
+                (body: { error?: string }) => body.error,
+                () => undefined
+            );
+            throw new HomeSettingsRejected(reason ?? 'invalid settings');
+        }
         if (!res.ok) throw new Error(`PUT /display/home failed: ${res.status}`);
         return res.json() as Promise<HomeSettings>;
     },

@@ -191,7 +191,7 @@ describe('display.home', () => {
 
 describe('display.saveHome', () => {
     it("throws HomeSettingsRejected with Display's reason on a 400", async () => {
-        respond(400, 'latitude out of range');
+        respond(400, { error: 'latitude out of range' });
         const error = await api.display.saveHome(home).catch((e: unknown) => e);
         expect(error).toBeInstanceOf(HomeSettingsRejected);
         expect((error as Error).message).toBe('latitude out of range');

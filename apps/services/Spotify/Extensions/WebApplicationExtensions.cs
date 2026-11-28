@@ -14,6 +14,10 @@ public static class WebApplicationExtensions
         app.MapHearthHealth("spotify");
     }
 
+    /// <summary>Where a failed sign-in lands: Settings → Connections, with the error for the Spotify card to explain.</summary>
+    public static string ConnectionsErrorUrl(string? frontendUrl, string error) =>
+        $"{(frontendUrl ?? "").TrimEnd('/')}/settings?section=connections&spotify_error={Uri.EscapeDataString(error)}";
+
     private static void AddSpotifyEndpoints(this WebApplication app)
     {
         var pendingStates = new OAuthStateStore(app.Services.GetService<TimeProvider>());
@@ -43,9 +47,13 @@ public static class WebApplicationExtensions
             return Results.Redirect(loginRequest.ToUri().ToString());
         });
 
+        // Spotify redirects here with ?code= on consent, or ?error= (e.g. access_denied) when
+        // the household declines. A refusal or a failed token exchange lands on Settings →
+        // Connections with ?spotify_error=<code> for the Spotify card to explain, not an error page.
         app.MapGet("/spotify/callback", async (
-            string code,
-            string state,
+            string? code,
+            string? state,
+            string? error,
             SpotifyClientService clientService,
             LastPlayedService lastPlayed,
             IConfiguration config) =>
@@ -58,15 +66,29 @@ public static class WebApplicationExtensions
                 return configError;
             }
 
-            if (!pendingStates.TryConsume(state))
-                return Results.BadRequest("invalid or expired state");
+            if (state is null || !pendingStates.TryConsume(state))
+                return Results.BadRequest(new { error = "invalid or expired state" });
 
-            // RequireOrFail above guarantees this is present.
-            await clientService.SaveTokensFromCode(code, config["SPOTIFY_REDIRECT_URI"]!);
+            if (error is not null || code is null)
+            {
+                app.Logger.LogWarning("Spotify sign-in was not completed: {Error}", error ?? "no code");
+                return Results.Redirect(ConnectionsErrorUrl(config["FRONTEND_URL"], error ?? "no_code"));
+            }
+
+            try
+            {
+                // RequireOrFail above guarantees this is present.
+                await clientService.SaveTokensFromCode(code, config["SPOTIFY_REDIRECT_URI"]!);
+            }
+            catch (Exception ex) when (ex is APIException or HttpRequestException)
+            {
+                // e.g. a SPOTIFY_CLIENT_SECRET that doesn't match the app in Spotify's dashboard
+                app.Logger.LogError(ex, "Spotify rejected the token exchange");
+                return Results.Redirect(ConnectionsErrorUrl(config["FRONTEND_URL"], "token_exchange_failed"));
+            }
             await lastPlayed.ForgetAsync();
 
-            var frontendUrl = config["FRONTEND_URL"] ?? "/";
-            return Results.Redirect(frontendUrl);
+            return Results.Redirect(config["FRONTEND_URL"] ?? "/");
         });
 
         // 401 only when there's no usable login; a rate limit or outage is a 502, so the

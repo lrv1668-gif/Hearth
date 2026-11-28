@@ -1,12 +1,13 @@
-namespace History;
+namespace ServiceDefaults;
 
-public static class HistoryExpiry
+/// <summary>The household's day: which date it is at home, and when the next one starts.</summary>
+public static class HouseholdDay
 {
-    /// <summary>Today's date in <paramref name="zone"/> — the day "on this day" is for.</summary>
+    /// <summary>Today's date in <paramref name="zone"/>.</summary>
     public static DateOnly Today(DateTimeOffset utcNow, TimeZoneInfo zone) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, zone).DateTime);
 
-    /// <summary>The next local midnight in <paramref name="zone"/>, when the day's events change.</summary>
+    /// <summary>The next local midnight in <paramref name="zone"/>.</summary>
     public static DateTimeOffset NextMidnight(DateTimeOffset utcNow, TimeZoneInfo zone)
     {
         var tomorrow = Today(utcNow, zone).AddDays(1).ToDateTime(TimeOnly.MinValue);
