@@ -152,6 +152,8 @@ services:
                 SERVICE: Quote
         environment:
             - ASPNETCORE_HTTP_PORTS=8086
+            # The household's time zone saved in Settings decides when the quote turns over
+            - DISPLAY_URL=http://display:8090
 
     history:
         <<: *defaults
@@ -271,6 +273,13 @@ services:
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-renderer:${HEARTH_TAG:-latest}
         build: ../apps/renderer
         init: true
+        healthcheck:
+            # The Playwright image has Node but no curl or wget
+            test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+            interval: 60s
+            timeout: 5s
+            start_period: 30s
+            start_interval: 2s
         environment:
             - FRAME_BASE_URL=http://caddy
             # Fallback zone for the frame's date and clock (infra/.env) when none is saved in

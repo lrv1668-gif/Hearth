@@ -18,6 +18,10 @@ public sealed class UploadStore
     private readonly ConcurrentDictionary<string, UploadedPhoto> _index = new();
     private readonly ConcurrentDictionary<string, string> _captions = new();
     private readonly Lock _captionsFileLock = new();
+    // Ids being written: claimed before the files exist and listed only once they do
+    private readonly ConcurrentDictionary<string, byte> _saving = new();
+    // A caption edit and a delete of the same photo don't interleave (a delete would come back)
+    private readonly Lock _editLock = new();
 
     public UploadStore(IConfiguration config, ILogger<UploadStore> logger)
     {
@@ -51,28 +55,33 @@ public sealed class UploadStore
         }
 
         var id = Convert.ToHexString(SHA256.HashData(bytes))[..32].ToLowerInvariant();
-        var record = MakeRecord(id);
-        if (!_index.TryAdd(id, record)) return null; // duplicate — atomic gate
-
-        using var bitmap = Decode(bytes);
-        if (bitmap is null)
-        {
-            _index.TryRemove(id, out _);
-            throw new InvalidDataException("File could not be decoded as an image.");
-        }
+        // Duplicate: already uploaded, or the same file being saved by a request right now
+        if (_index.ContainsKey(id) || !_saving.TryAdd(id, 0)) return null;
 
         try
         {
-            await SaveResizedAsync(bitmap, id, FullMaxDim,  $"{id}.webp");
-            await SaveResizedAsync(bitmap, id, ThumbMaxDim, $"{id}_thumb.webp");
+            using var bitmap = Decode(bytes)
+                ?? throw new InvalidDataException("File could not be decoded as an image.");
+            try
+            {
+                await SaveResizedAsync(bitmap, id, FullMaxDim,  $"{id}.webp");
+                await SaveResizedAsync(bitmap, id, ThumbMaxDim, $"{id}_thumb.webp");
+            }
+            catch
+            {
+                TryDelete(Path.Combine(_uploadsDir, $"{id}.webp"));
+                TryDelete(Path.Combine(_uploadsDir, $"{id}_thumb.webp"));
+                throw;
+            }
+
+            // Listed only now its files exist
+            var record = MakeRecord(id);
+            _index[id] = record;
             return record;
         }
-        catch
+        finally
         {
-            _index.TryRemove(id, out _);
-            TryDelete(Path.Combine(_uploadsDir, $"{id}.webp"));
-            TryDelete(Path.Combine(_uploadsDir, $"{id}_thumb.webp"));
-            throw;
+            _saving.TryRemove(id, out _);
         }
     }
 
@@ -88,7 +97,8 @@ public sealed class UploadStore
 
     public bool Delete(string id)
     {
-        if (!_index.TryRemove(id, out _)) return false;
+        lock (_editLock)
+            if (!_index.TryRemove(id, out _)) return false;
         TryDelete(Path.Combine(_uploadsDir, $"{id}.webp"));
         TryDelete(Path.Combine(_uploadsDir, $"{id}_thumb.webp"));
         if (_captions.TryRemove(id, out _)) PersistCaptions();
@@ -97,13 +107,16 @@ public sealed class UploadStore
 
     public bool SetCaption(string id, string? caption)
     {
-        if (!_index.ContainsKey(id)) return false;
-
         caption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
-        if (caption is null) _captions.TryRemove(id, out _);
-        else _captions[id] = caption;
+        lock (_editLock)
+        {
+            if (!_index.ContainsKey(id)) return false;
 
-        _index[id] = MakeRecord(id);
+            if (caption is null) _captions.TryRemove(id, out _);
+            else _captions[id] = caption;
+
+            _index[id] = MakeRecord(id);
+        }
         PersistCaptions();
         return true;
     }

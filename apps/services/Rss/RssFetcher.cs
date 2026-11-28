@@ -12,6 +12,9 @@ public sealed class RssFetcher
     // One slow feed shouldn't hold up the whole widget
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(15);
 
+    // A busy news feed is a few hundred KB; past this it isn't one (the ICS fetcher's limit, halved)
+    internal const int MaxBytes = 5 * 1024 * 1024;
+
     /// <summary>
     /// Fetches and parses a feed, connecting to <paramref name="pinnedAddress"/> rather
     /// than re-resolving the URL's host. The address must come from
@@ -24,7 +27,7 @@ public sealed class RssFetcher
     public async Task<Feed> FetchAsync(string url, IPAddress pinnedAddress, CancellationToken ct = default)
     {
         using var handler = PinnedHttpHandler.Create(pinnedAddress);
-        using var http = new HttpClient(handler) { Timeout = FetchTimeout };
+        using var http = new HttpClient(handler) { Timeout = FetchTimeout, MaxResponseContentBufferSize = MaxBytes };
 
         var content = await http.GetStringAsync(new Uri(url), ct);
         var (title, articles) = ParseFeed(url, content);

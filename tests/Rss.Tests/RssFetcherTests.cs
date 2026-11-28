@@ -158,4 +158,14 @@ public sealed class RssFetcherTests
         var article = Assert.Single(result.Articles);
         Assert.Equal("First Post", article.Title);
     }
+
+    [Fact]
+    public async Task FetchAsync_ResponseOverTheSizeLimit_Throws()
+    {
+        using var server = new FeedServer(new string('x', RssFetcher.MaxBytes + 1));
+
+        await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => new RssFetcher().FetchAsync($"http://feeds.invalid:{server.Port}/feed", IPAddress.Loopback)
+                .WaitAsync(TimeSpan.FromSeconds(10)));
+    }
 }

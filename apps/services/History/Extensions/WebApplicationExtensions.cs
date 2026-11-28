@@ -29,8 +29,8 @@ public static class WebApplicationExtensions
             IFusionCache cache, HistoryFetcher fetcher, HomeLocationClient home, TimeProvider clock, CancellationToken ct) =>
         {
             var now = clock.GetUtcNow();
-            var zone = HistoryExpiry.Zone((await home.GetAsync(ct)).TimeZone);
-            var today = HistoryExpiry.Today(now, zone);
+            var zone = HouseholdDay.Zone((await home.GetAsync(ct)).TimeZone);
+            var today = HouseholdDay.Today(now, zone);
             var date = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
             try
@@ -39,7 +39,7 @@ public static class WebApplicationExtensions
                     $"onthisday:{date}",
                     async (_, token) => await fetcher.FetchAsync(today, token)
                         ?? throw new InvalidOperationException("Wikipedia returned no events"),
-                    CacheOptions.Duplicate(HistoryExpiry.NextMidnight(now, zone) - now),
+                    CacheOptions.Duplicate(HouseholdDay.NextMidnight(now, zone) - now),
                     ct);
                 return Results.Ok(new OnThisDay(date, events));
             }

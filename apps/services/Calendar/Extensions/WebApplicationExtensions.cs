@@ -36,8 +36,7 @@ public static class WebApplicationExtensions
                 return configError;
             }
 
-            var state = Guid.NewGuid().ToString("N");
-            return Results.Redirect(provider.GetAuthUrl(state));
+            return Results.Redirect(provider.GetAuthUrl());
         });
 
         // GET /calendar/google/callback
@@ -49,10 +48,11 @@ public static class WebApplicationExtensions
             string? state,
             string? error,
             GoogleAuthService authService,
+            GoogleCalendarProvider provider,
             IConfiguration config) =>
         {
             if (state is null || !authService.ValidateAndConsumeState(state))
-                return Results.BadRequest("Invalid or expired state token");
+                return Results.BadRequest(new { error = "Invalid or expired state token" });
 
             if (error is not null || code is null)
             {
@@ -62,7 +62,7 @@ public static class WebApplicationExtensions
 
             try
             {
-                await authService.HandleCallbackAsync(code);
+                await provider.HandleCallbackAsync(code);
             }
             catch (TokenResponseException ex)
             {
@@ -111,11 +111,11 @@ public static class WebApplicationExtensions
         // POST /calendar/items/refresh — the next /calendar/items asks every provider again
         // instead of serving its cached copy.
         app.MapPost("/calendar/items/refresh", async (
-            CalendarStore store,
+            GoogleCalendarProvider google,
             IcsCalendarProvider ics,
             CancellationToken ct) =>
         {
-            store.InvalidateItemsCache(GoogleAuthService.ProviderKey);
+            await google.RefreshAsync(ct);
             await ics.RefreshAsync(ct);
             return Results.NoContent();
         });
@@ -147,16 +147,16 @@ public static class WebApplicationExtensions
         app.MapDelete("/calendar/ics/feeds/{id}", async (string id, IcsCalendarProvider ics, CancellationToken ct) =>
             await ics.RemoveFeedAsync(id, ct) ? Results.NoContent() : Results.NotFound());
 
-        // POST /calendar/google/refresh — invalidates the items cache so the next /calendar/items
-        // fetches directly from Google rather than serving the 5-minute cached result.
-        app.MapPost("/calendar/google/refresh", (
+        // POST /calendar/google/refresh — expires the cached items, so the next /calendar/items
+        // asks Google again; the old copy stays as the fail-safe until it answers.
+        app.MapPost("/calendar/google/refresh", async (
             GoogleCalendarProvider provider,
-            CalendarStore store) =>
+            CancellationToken ct) =>
         {
             if (!provider.IsAuthenticated)
                 return Results.Unauthorized();
 
-            store.InvalidateItemsCache(GoogleAuthService.ProviderKey);
+            await provider.RefreshAsync(ct);
             return Results.NoContent();
         });
 
