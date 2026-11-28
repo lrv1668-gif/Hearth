@@ -41,7 +41,12 @@ full-size viewer), its size, and buttons to add photos or open the whole collect
 Photos can also be dropped onto the card. Reads the shared photos store.
 -->
 <div class="flex flex-col gap-3">
-    {#if !photosStore.loaded}
+    {#if !photosStore.loaded && photosStore.error}
+        <InlineMessage tone="error">
+            Can’t reach the Photos service — your collection will show here once it’s back.
+            <Button variant="link" onclick={() => ensurePhotos()}>Try again</Button>
+        </InlineMessage>
+    {:else if !photosStore.loaded}
         <div class="grid grid-cols-6 gap-2" aria-hidden="true">
             {#each { length: STRIP } as _, i (i)}
                 <Skeleton class="aspect-square rounded-lg" />

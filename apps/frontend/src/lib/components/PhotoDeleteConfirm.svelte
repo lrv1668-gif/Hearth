@@ -48,9 +48,12 @@ and Cancel (focused first, so a stray Enter keeps the photo).
     </div>
     <div class="flex gap-2 {compact ? 'flex-col' : 'items-center'}">
         <Button size="sm" onclick={oncancel} autofocus>Cancel</Button>
-        <Button size="sm" variant="primary" onclick={confirm} disabled={busy}>
-            {#if busy}<Spinner />{:else}<Trash2 class="icon-xs" />{/if}
-            Delete
+        <!-- Outlined in --danger: a destructive step, not the accent's primary action -->
+        <Button size="sm" onclick={confirm} disabled={busy} class="border-(--danger) hover:border-(--danger)">
+            <span class="inline-flex items-center gap-1.5 text-(--danger)">
+                {#if busy}<Spinner />{:else}<Trash2 class="icon-xs" />{/if}
+                Delete
+            </span>
         </Button>
     </div>
 </div>

@@ -11,6 +11,8 @@ class PhotosStore {
     uploads = $state<UploadedPhoto[]>([]);
     /** True once a load finished, so an empty list means "none" rather than "not yet". */
     loaded = $state(false);
+    /** The last load couldn't reach the Photos service; the last good list is kept. */
+    error = $state(false);
     /** How many files are on their way up; 0 when no upload is running. */
     uploading = $state(0);
 }
@@ -26,11 +28,14 @@ export function ensurePhotos(): Promise<void> {
     return pending;
 }
 
-/** Fetches the list. An unreachable Photos service reads as no uploads (`list` can't tell
- *  them apart), so a refresh that comes back empty keeps the last good list. */
+/** Fetches the list. When the Photos service can't be reached it flags `error` and keeps
+ *  the last good list — and `loaded` stays false until a load answers, so the cards never
+ *  pass an outage off as an empty collection. */
 export async function loadPhotos() {
     const uploads = await api.photos.list();
-    if (uploads.length > 0 || !photosStore.loaded) photosStore.uploads = uploads;
+    photosStore.error = uploads === null;
+    if (uploads === null) return;
+    photosStore.uploads = uploads;
     photosStore.loaded = true;
 }
 

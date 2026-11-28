@@ -232,10 +232,10 @@ describe('photos', () => {
         expect(await api.photos.sources()).toEqual(['unsplash']);
     });
 
-    it('falls back to an empty list when uploads fail', async () => {
+    it('reports a failed uploads list as null and falls back on groups', async () => {
         unreachable();
         respond(500);
-        expect(await api.photos.list()).toEqual([]);
+        expect(await api.photos.list()).toBeNull();
         expect(await api.photos.groups()).toEqual([]);
     });
 

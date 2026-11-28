@@ -75,7 +75,9 @@ Saved with the rest of the frame settings.
 
     <SettingsGroup title="Photo mode">
         <p class="type-caption mb-2 text-(--text-2)">
-            {#if !photosStore.loaded}
+            {#if !photosStore.loaded && photosStore.error}
+                Can’t reach the Photos service to list your uploads.
+            {:else if !photosStore.loaded}
                 <span class="inline-flex items-center gap-1.5"><Spinner />Loading your photos…</span>
             {:else if uploads.length === 0}
                 No uploads yet — add some under <a href="#{settingsCardId('My photos')}" class="underline">My photos</a

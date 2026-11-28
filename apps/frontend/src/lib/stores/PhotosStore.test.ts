@@ -45,6 +45,7 @@ function jpeg(name: string, bytes = 10): File {
 beforeEach(() => {
     photosStore.uploads = [];
     photosStore.loaded = false;
+    photosStore.error = false;
     photosStore.uploading = 0;
 });
 
@@ -56,10 +57,20 @@ describe('loadPhotos', () => {
         expect(photosStore.loaded).toBe(true);
     });
 
-    it('still finishes loading when the Photos service is unreachable', async () => {
+    it('flags an unreachable Photos service instead of passing it off as no photos', async () => {
         unreachable();
         await loadPhotos();
         expect(photosStore.uploads).toEqual([]);
+        expect(photosStore.loaded).toBe(false);
+        expect(photosStore.error).toBe(true);
+    });
+
+    it('clears the error once a load answers, even with an empty list', async () => {
+        unreachable();
+        await loadPhotos();
+        respond(200, []);
+        await loadPhotos();
+        expect(photosStore.error).toBe(false);
         expect(photosStore.loaded).toBe(true);
     });
 
@@ -70,6 +81,15 @@ describe('loadPhotos', () => {
         await loadPhotos();
         expect(photosStore.uploads).toEqual([beach, snow]);
         expect(photosStore.loaded).toBe(true);
+        expect(photosStore.error).toBe(true);
+    });
+
+    it('takes an empty refresh at its word once every photo is deleted elsewhere', async () => {
+        respond(200, [beach]);
+        await loadPhotos();
+        respond(200, []);
+        await loadPhotos();
+        expect(photosStore.uploads).toEqual([]);
     });
 });
 
