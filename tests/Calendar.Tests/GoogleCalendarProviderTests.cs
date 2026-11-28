@@ -1,11 +1,10 @@
-using System.Text.Json;
 using Calendar.Providers.Google;
 using Calendar.Records;
 using Hearth.TestUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using ServiceDefaults;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Calendar.Tests;
 
@@ -17,22 +16,22 @@ public sealed class GoogleCalendarProviderTests : IDisposable
     private static readonly DateTimeOffset From = new(2026, 7, 19, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset To = From.AddDays(61);
 
-    private static readonly string ItemsJson = JsonSerializer.Serialize(new List<CalendarItem>
-    {
+    private static readonly List<CalendarItem> Items =
+    [
         new(Kind: "event", Id: "evt-1", Title: "Standup", Description: null, Location: null,
             Start: "2026-07-20T09:00:00+00:00", End: "2026-07-20T09:30:00+00:00", IsAllDay: false,
             CalendarName: null, Provider: "google", IsCompleted: null, TaskListId: null, HtmlLink: null),
-    }, HearthJson.SnakeCaseLower);
+    ];
 
     private readonly TempDatabase _db = new();
-    // Starts before Now so CacheItems can save "in the past" (the fake clock only moves forward)
-    private readonly FakeTimeProvider _clock = new(Now.AddHours(-1));
+    private readonly FakeTimeProvider _clock = new(Now);
+    private readonly FusionCache _cache = new(new FusionCacheOptions());
     private readonly CalendarStore _store;
     private readonly GoogleCalendarProvider _provider;
 
     public GoogleCalendarProviderTests()
     {
-        _store = new CalendarStore(_db.Db, TestDataProtection.Provider, _clock);
+        _store = new CalendarStore(_db.Db, TestDataProtection.Provider);
         _store.Migrate();
 
         var config = new ConfigurationBuilder()
@@ -45,18 +44,23 @@ public sealed class GoogleCalendarProviderTests : IDisposable
             .Build();
 
         var authService = new GoogleAuthService(_store, config, _clock);
-        _provider = new GoogleCalendarProvider(_store, authService, _clock, NullLogger<GoogleCalendarProvider>.Instance);
+        _provider = new GoogleCalendarProvider(_store, authService, _cache, _clock, NullLogger<GoogleCalendarProvider>.Instance);
     }
 
-    public void Dispose() => _db.Dispose();
-
-    /// <summary>Caches the sample items for <see cref="From"/>–<see cref="To"/>, <paramref name="age"/> ago.</summary>
-    private void CacheItems(TimeSpan age, DateTimeOffset? from = null)
+    public void Dispose()
     {
-        _clock.SetUtcNow(Now - age);
-        _store.SaveItemsCache("google", GoogleCalendarProvider.CacheRange(from ?? From, To), ItemsJson);
-        _clock.SetUtcNow(Now);
+        _cache.Dispose();
+        _db.Dispose();
     }
+
+    /// <summary>Caches the sample items as the last good copy, with fail-safe on so an expired copy is kept.</summary>
+    private void CacheItems() =>
+        _cache.Set(GoogleCalendarProvider.CacheKey, Items, new FusionCacheEntryOptions
+        {
+            Duration = TimeSpan.FromMinutes(5),
+            IsFailSafeEnabled = true,
+            FailSafeMaxDuration = TimeSpan.FromDays(1),
+        });
 
     // --- NeedsTokenRefresh boundary ---
 
@@ -71,12 +75,12 @@ public sealed class GoogleCalendarProviderTests : IDisposable
     }
 
     // --- GetItemsAsync cache/token paths (no network) ---
-    // No token is saved, so anything not served from the cache comes back empty.
+    // No token is saved, so any fetch from Google fails.
 
     [Fact]
-    public async Task GetItemsAsync_FreshCacheForTheRange_ReturnsCachedItems()
+    public async Task GetItemsAsync_CachedItems_ServedWithoutFetching()
     {
-        CacheItems(TimeSpan.FromMinutes(1));
+        CacheItems();
 
         var item = Assert.Single(await _provider.GetItemsAsync(From, To));
 
@@ -84,27 +88,19 @@ public sealed class GoogleCalendarProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task GetItemsAsync_FreshCacheForAnotherRange_IsNotServed()
+    public async Task GetItemsAsync_RefreshFails_ServesTheLastGoodCopy()
     {
-        // Cached at 23:59 for yesterday's window, asked at 00:00 for today's
-        CacheItems(TimeSpan.FromMinutes(1), from: From.AddDays(-1));
+        CacheItems();
+        await _provider.RefreshAsync();
 
-        Assert.Empty(await _provider.GetItemsAsync(From, To));
-    }
+        // The fetch throws (no token), so fail-safe keeps the old items rather than blanking the calendar
+        var item = Assert.Single(await _provider.GetItemsAsync(From, To));
 
-    [Theory]
-    [InlineData(299, 1)] // just inside the 5-minute TTL
-    [InlineData(300, 0)] // exactly 5 minutes: stale
-    [InlineData(600, 0)]
-    public async Task GetItemsAsync_CacheAge_ServedOnlyUnderFiveMinutes(int ageSeconds, int expected)
-    {
-        CacheItems(TimeSpan.FromSeconds(ageSeconds));
-
-        Assert.Equal(expected, (await _provider.GetItemsAsync(From, To)).Count());
+        Assert.Equal("evt-1", item.Id);
     }
 
     [Fact]
-    public async Task GetItemsAsync_NoCacheNoToken_ReturnsEmptyList()
+    public async Task GetItemsAsync_NothingCachedAndFetchFails_ReturnsEmptyList()
     {
         Assert.Empty(await _provider.GetItemsAsync(From, To));
     }
@@ -122,14 +118,14 @@ public sealed class GoogleCalendarProviderTests : IDisposable
     }
 
     [Fact]
-    public void Disconnect_ClearsTokenAndCache()
+    public async Task Disconnect_ClearsTokenAndCachedItems()
     {
         _store.SaveToken("google", "access", "refresh", Now.AddHours(1));
-        CacheItems(TimeSpan.Zero);
+        CacheItems();
 
         _provider.Disconnect();
 
         Assert.False(_store.HasToken("google"));
-        Assert.Null(_store.LoadItemsCache("google"));
+        Assert.Empty(await _provider.GetItemsAsync(From, To));
     }
 }

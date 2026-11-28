@@ -134,7 +134,7 @@ public static class WebApplicationExtensions
             IConfiguration config, TimeProvider clock, CancellationToken ct) =>
         {
             if (mode is not (FrameModes.Ambient or FrameModes.Photo or FrameModes.Daily))
-                return Results.BadRequest("mode must be ambient, photo or daily");
+                return Results.BadRequest(new { error = "mode must be ambient, photo or daily" });
             if (config.RequireOrFail(
                     app.Logger,
                     _ => Results.Json(new { error = "photos not configured" }, statusCode: 503),
@@ -217,7 +217,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/mode/schedule", (ModeSchedule schedule, ModeStore store, FrameRenderService frame) =>
         {
-            if (schedule.Validate() is { } error) return Results.BadRequest(error);
+            if (schedule.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.SaveSchedule(schedule);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -225,8 +225,8 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/mode/override", (ModeOverride manual, ModeStore store, TimeProvider clock, FrameRenderService frame) =>
         {
-            if (manual.Validate() is { } error) return Results.BadRequest(error);
-            if (manual.Until <= clock.GetUtcNow()) return Results.BadRequest("until must be in the future");
+            if (manual.Validate() is { } error) return Results.BadRequest(new { error });
+            if (manual.Until <= clock.GetUtcNow()) return Results.BadRequest(new { error = "until must be in the future" });
             var saved = store.SetOverride(manual);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -273,7 +273,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/palette", (FramePalette palette, PaletteStore store, FrameRenderService frame) =>
         {
-            if (palette.Validate() is { } error) return Results.BadRequest(error);
+            if (palette.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(palette);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -296,7 +296,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/settings", (FrameSettings settings, FrameSettingsStore store, FrameRenderService frame) =>
         {
-            if (settings.Validate() is { } error) return Results.BadRequest(error);
+            if (settings.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(settings);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -309,7 +309,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/home", (HomeSettings home, HomeSettingsStore store, FrameRenderService frame) =>
         {
-            if (home.Validate() is { } error) return Results.BadRequest(error);
+            if (home.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(home);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -322,7 +322,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/household", (HouseholdSettings household, HouseholdSettingsStore store, FrameRenderService frame) =>
         {
-            if (household.Validate() is { } error) return Results.BadRequest(error);
+            if (household.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(household);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -333,7 +333,7 @@ public static class WebApplicationExtensions
             string? q, GeocodingClient geocoder, IFusionCache cache, CancellationToken ct) =>
         {
             var query = q?.Trim() ?? "";
-            if (query.Length is < 2 or > 100) return Results.BadRequest("q must be 2–100 characters");
+            if (query.Length is < 2 or > 100) return Results.BadRequest(new { error = "q must be 2–100 characters" });
             try
             {
                 var places = await cache.GetOrSetAsync<List<Place>>(

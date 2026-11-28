@@ -93,7 +93,7 @@
                 >
                     {#if frameSettings.error}
                         <InlineMessage tone="error" class="mb-4">
-                            Can't reach the Display service — changes here won't be saved or reach the frame.
+                            Can't reach the Display service — changes here haven't been saved or reached the frame.
                         </InlineMessage>
                     {/if}
                     <FrameAppearanceSettings />

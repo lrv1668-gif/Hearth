@@ -10,6 +10,7 @@
 //       &rotate=0|90|180|270                  (clockwise, applied last — portrait frames onto the
 //                                              panel's native landscape; default 0)
 //     → image/png
+//   GET /health → 200 "ok" (Docker's health check)
 //
 // The page is loaded from FRAME_BASE_URL (default http://caddy, whose :80 site serves
 // the frontend and every API route the frame calls) and captured once its root sets
@@ -150,6 +151,11 @@ function size(value) {
 
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://renderer');
+    // Docker's health check: the server answers (a wedged render restarts Chromium on its own)
+    if (req.method === 'GET' && url.pathname === '/health') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
+        return;
+    }
     if (req.method !== 'GET' || url.pathname !== '/render') {
         res.writeHead(404).end();
         return;

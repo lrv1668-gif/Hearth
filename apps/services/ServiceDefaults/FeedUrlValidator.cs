@@ -92,10 +92,28 @@ public sealed class FeedUrlValidator(Func<string, Task<IPAddress[]>>? resolveHos
             var b = ip.GetAddressBytes();
             if ((b[0] & 0xFE) == 0xFC)
                 return false;                                // fc00::/7 unique local
+            // Ranges that carry an IPv4 address inside are as public as that address: a NAT64
+            // gateway or 6to4 relay would otherwise forward to 10.x or 127.x
+            if (EmbeddedIPv4(b) is { } v4)
+                return IsPublicAddress(v4);
             return true;
         }
 
         // Unknown address family — reject rather than fetch.
         return false;
+    }
+
+    /// <summary>
+    /// The IPv4 address inside a NAT64 (64:ff9b::/96), 6to4 (2002::/16) or IPv4-compatible
+    /// (::a.b.c.d, deprecated) IPv6 address, or null for any other.
+    /// </summary>
+    private static IPAddress? EmbeddedIPv4(byte[] b)
+    {
+        ReadOnlySpan<byte> nat64 = [0x00, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0];
+        if (b.AsSpan(0, 12).SequenceEqual(nat64)) return new IPAddress(b.AsSpan(12, 4));
+        if (b[0] == 0x20 && b[1] == 0x02) return new IPAddress(b.AsSpan(2, 4));
+        // ::a.b.c.d (:: and ::1 never get here: they're rejected above)
+        if (b.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0) return new IPAddress(b.AsSpan(12, 4));
+        return null;
     }
 }

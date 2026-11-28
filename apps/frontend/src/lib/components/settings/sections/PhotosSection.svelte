@@ -12,7 +12,7 @@
 
 {#if frameSettings.error}
     <InlineMessage tone="error" class="mb-4">
-        Can't reach the Display service — photo choices here won't be saved or reach the frame.
+        Can't reach the Display service — photo choices here haven't been saved or reached the frame.
     </InlineMessage>
 {/if}
 <CardColumns>
