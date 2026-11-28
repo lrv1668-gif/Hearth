@@ -104,3 +104,8 @@ export async function setPalette(palette: FramePalette) {
 export function pinPhoto(photoId: string) {
     return setOverride({ mode: 'photo', until: null, photo_id: photoId });
 }
+
+/** "Show on frame": pins the photo until switched off; pinning another moves the pin. */
+export function togglePhotoPin(photoId: string) {
+    return modeStore.pinnedPhotoId === photoId ? clearOverride(photoId) : pinPhoto(photoId);
+}

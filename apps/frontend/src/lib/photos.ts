@@ -16,6 +16,11 @@ export function uploadToPhoto(up: UploadedPhoto): Photo {
     };
 }
 
+/** An upload's alt text: its caption, else where it sits in the collection ("Photo 3 of 12"). */
+export function photoAlt(up: Pick<UploadedPhoto, 'caption'>, index: number, total: number): string {
+    return up.caption?.trim() || `Photo ${index + 1} of ${total}`;
+}
+
 /** The Unsplash query for the chosen categories — "nature" when none are chosen. */
 export function photoQuery(categories: readonly string[]): string {
     return categories.length > 0 ? categories.join(',') : 'nature';

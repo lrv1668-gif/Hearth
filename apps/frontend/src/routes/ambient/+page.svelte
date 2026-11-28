@@ -128,7 +128,7 @@
     onMount(async () => {
         await loadFrameSettings();
         if (frameSettings.photoSource === 'local' || frameSettings.photoSource === 'both') {
-            const uploads = await api.photos.list();
+            const uploads = (await api.photos.list()) ?? [];
             if (uploads.length === 0 && frameSettings.photoSource === 'local') {
                 goto(settingsHref('photos'));
                 return;
