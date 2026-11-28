@@ -1,4 +1,4 @@
-import { get } from './http.ts';
+import { get, type Timeout } from './http.ts';
 
 /** °F and mph, or °C and km/h — the household's choice in Settings → Home. */
 export type TemperatureUnit = 'F' | 'C';
@@ -74,11 +74,11 @@ export interface WeatherAlert {
 }
 
 export const weather = {
-    current: (): Promise<CurrentWeather | null> => get<CurrentWeather>('/weather/current'),
+    current: (options?: Timeout): Promise<CurrentWeather | null> => get<CurrentWeather>('/weather/current', options),
 
-    forecast: (): Promise<ForecastDay[] | null> => get<ForecastDay[]>('/weather/forecast'),
+    forecast: (options?: Timeout): Promise<ForecastDay[] | null> => get<ForecastDay[]>('/weather/forecast', options),
 
-    alerts: (): Promise<WeatherAlert[] | null> => get<WeatherAlert[]>('/weather/alerts'),
+    alerts: (options?: Timeout): Promise<WeatherAlert[] | null> => get<WeatherAlert[]>('/weather/alerts', options),
 
-    hourly: (): Promise<HourlyWeather[] | null> => get<HourlyWeather[]>('/weather/hourly'),
+    hourly: (options?: Timeout): Promise<HourlyWeather[] | null> => get<HourlyWeather[]>('/weather/hourly', options),
 };
