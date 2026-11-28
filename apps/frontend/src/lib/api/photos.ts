@@ -39,7 +39,8 @@ export const photos = {
         return get<Photo>(`/photos/random?${params}`);
     },
 
-    list: (): Promise<UploadedPhoto[]> => get<UploadedPhoto[]>('/photos/uploads').then((r) => r ?? []),
+    /** null when the Photos service can't be reached, so callers can keep what they had. */
+    list: (): Promise<UploadedPhoto[] | null> => get<UploadedPhoto[]>('/photos/uploads'),
 
     upload: async (files: File[]): Promise<BatchFileResult[]> => {
         const form = new FormData();

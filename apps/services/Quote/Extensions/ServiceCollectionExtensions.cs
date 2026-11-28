@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServiceDefaults;
 
 namespace Quote.Extensions;
@@ -8,6 +9,8 @@ public static class ServiceCollectionExtensions
     {
         services.AddHearthCache();
         services.AddHttpClient<QuoteFetcher>();
+        services.AddHearthHomeLocation();
+        services.TryAddSingleton(TimeProvider.System);
 
         services.AddHearthWebDefaults();
     }

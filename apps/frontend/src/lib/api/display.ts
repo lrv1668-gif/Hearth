@@ -155,6 +155,8 @@ export interface ResolvedMode {
     until: string | null;
     /** The upload pinned by "Show on frame", when one is. */
     photo_id: string | null;
+    /** Whether Next photo can move this mode on — Display's FrameModes.NextPhoto, with no photo pinned. */
+    next_photo?: boolean;
 }
 
 /** A manual choice that beats the schedule until `until` (null: until cleared). */
@@ -218,6 +220,14 @@ export const display = {
         // Bounded like settings(), so a hung service can't hold up /frame's ready signal.
         getSaved<Photo>(`/display/photo?${new URLSearchParams({ mode })}`, { timeoutMs: 8000 }),
 
+    /** Moves `mode` (one Display's ResolvedMode marks `next_photo`) on to its next photo — the
+     *  panel redraws with it when it's in that mode. The new photo; null when there's none, or
+     *  Display can't be reached. */
+    nextPhoto: async (mode: FrameModeId): Promise<Photo | null> => {
+        const res = await tryFetch(`/display/photo/next?${new URLSearchParams({ mode })}`, { method: 'POST' });
+        return res?.status === 200 ? (res.json() as Promise<Photo>).catch(() => null) : null;
+    },
+
     /** The panel render and the frame's last check-in; null when Display can't be reached. */
     frameStatus: (): Promise<FrameStatus | null> => get<FrameStatus>('/display/frame/status'),
 
@@ -228,7 +238,13 @@ export const display = {
     /** Throws HomeSettingsRejected with Display's reason on a 400. */
     saveHome: async (home: HomeSettings): Promise<HomeSettings> => {
         const res = await sendJson('PUT', '/display/home', home);
-        if (res.status === 400) throw new HomeSettingsRejected(await res.json().catch(() => 'invalid settings'));
+        if (res.status === 400) {
+            const reason = await res.json().then(
+                (body: { error?: string }) => body.error,
+                () => undefined
+            );
+            throw new HomeSettingsRejected(reason ?? 'invalid settings');
+        }
         if (!res.ok) throw new Error(`PUT /display/home failed: ${res.status}`);
         return res.json() as Promise<HomeSettings>;
     },

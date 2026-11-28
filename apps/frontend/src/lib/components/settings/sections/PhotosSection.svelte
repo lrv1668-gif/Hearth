@@ -12,7 +12,7 @@
 
 {#if frameSettings.error}
     <InlineMessage tone="error" class="mb-4">
-        Can't reach the Display service — photo choices here won't be saved or reach the frame.
+        Can't reach the Display service — photo choices here haven't been saved or reached the frame.
     </InlineMessage>
 {/if}
 <CardColumns>
@@ -29,7 +29,10 @@
             </SettingsCard>
         {/if}
         <!-- Always shown: Photo mode picks from uploads whatever Ambient's source is -->
-        <SettingsCard title="My photos" description="Upload and manage your local photo collection.">
+        <SettingsCard
+            title="My photos"
+            description="Your own photos, for Ambient and Photo mode. Open one to see it full size, caption it or show it on the frame."
+        >
             <LocalPhotosSettings />
         </SettingsCard>
     {/snippet}

@@ -129,12 +129,31 @@ public static class WebApplicationExtensions
         // The photo Ambient or Photo mode shows, or Daily's Photo widget (today's) — the one the
         // panel has (or would have) and the one Settings' preview and /frame in a browser show, so every view matches.
         // 204 when there's none to show (e.g. no uploads for "My photos"), 503 without PHOTOS_URL.
-        app.MapGet("/display/photo", async (
+        app.MapGet("/display/photo", (
             string? mode, FramePhotos photos, FrameRenderService renderer, ModeStore store, FrameSettingsStore settings, HomeSettingsStore home,
             IConfiguration config, TimeProvider clock, CancellationToken ct) =>
         {
             if (mode is not (FrameModes.Ambient or FrameModes.Photo or FrameModes.Daily))
-                return Results.BadRequest("mode must be ambient, photo or daily");
+                return Task.FromResult<IResult>(Results.BadRequest(new { error = "mode must be ambient, photo or daily" }));
+            return HeldPhoto(mode, next: false, photos, renderer, store, settings, home, config, clock, ct);
+        });
+
+        // Ambient's or Photo's next photo, held from now on — Settings → Frame → Mode's "Next photo". When the
+        // panel is in that mode it redraws with it; otherwise the mode opens on it next time.
+        // A pinned photo stays. The new photo, 204 when there's none, 503 without PHOTOS_URL.
+        app.MapPost("/display/photo/next", (
+            string? mode, FramePhotos photos, FrameRenderService renderer, ModeStore store, FrameSettingsStore settings, HomeSettingsStore home,
+            IConfiguration config, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (mode is null || !FrameModes.NextPhoto.Contains(mode))
+                return Task.FromResult<IResult>(Results.BadRequest(new { error = $"mode must be one of {string.Join(", ", FrameModes.NextPhoto)}" }));
+            return HeldPhoto(mode, next: true, photos, renderer, store, settings, home, config, clock, ct);
+        });
+
+        async Task<IResult> HeldPhoto(
+            string mode, bool next, FramePhotos photos, FrameRenderService renderer, ModeStore store, FrameSettingsStore settings,
+            HomeSettingsStore home, IConfiguration config, TimeProvider clock, CancellationToken ct)
+        {
             if (config.RequireOrFail(
                     app.Logger,
                     _ => Results.Json(new { error = "photos not configured" }, statusCode: 503),
@@ -149,15 +168,15 @@ public static class WebApplicationExtensions
             // The upload "Show on frame" pinned, as the panel render passes it
             var pinned = mode == FrameModes.Photo && resolved.Mode == FrameModes.Photo ? resolved.PhotoId : null;
             var photo = mode == FrameModes.Daily
-                ? await photos.GetDailyAsync(saved, FramePhotos.Today(zone, now), ct: ct)
-                : await photos.GetAsync(mode, saved, pinned, ct: ct);
-            // A pick the panel doesn't have yet (its upload was deleted): redraw it to match
+                ? await photos.GetDailyAsync(saved, FramePhotos.Today(zone, now), next, ct)
+                : await photos.GetAsync(mode, saved, pinned, next, ct: ct);
+            // A pick the panel doesn't have yet (a next photo, or its upload was deleted): redraw it to match
             // (Daily only when its saved layout shows the photo — a URL's own layout isn't the panel's)
             if (photo is not null && resolved.Mode == mode &&
                 (mode != FrameModes.Daily || FrameRenderService.ShowsDailyPhoto(saved)))
                 renderer.PhotoPicked(mode, photo.Id);
             return photo is null ? Results.NoContent() : Results.Ok(photo);
-        });
+        }
     }
 
     /// <summary>
@@ -217,7 +236,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/mode/schedule", (ModeSchedule schedule, ModeStore store, FrameRenderService frame) =>
         {
-            if (schedule.Validate() is { } error) return Results.BadRequest(error);
+            if (schedule.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.SaveSchedule(schedule);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -225,8 +244,8 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/mode/override", (ModeOverride manual, ModeStore store, TimeProvider clock, FrameRenderService frame) =>
         {
-            if (manual.Validate() is { } error) return Results.BadRequest(error);
-            if (manual.Until <= clock.GetUtcNow()) return Results.BadRequest("until must be in the future");
+            if (manual.Validate() is { } error) return Results.BadRequest(new { error });
+            if (manual.Until <= clock.GetUtcNow()) return Results.BadRequest(new { error = "until must be in the future" });
             var saved = store.SetOverride(manual);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -273,7 +292,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/palette", (FramePalette palette, PaletteStore store, FrameRenderService frame) =>
         {
-            if (palette.Validate() is { } error) return Results.BadRequest(error);
+            if (palette.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(palette);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -296,7 +315,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/settings", (FrameSettings settings, FrameSettingsStore store, FrameRenderService frame) =>
         {
-            if (settings.Validate() is { } error) return Results.BadRequest(error);
+            if (settings.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(settings);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -309,7 +328,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/home", (HomeSettings home, HomeSettingsStore store, FrameRenderService frame) =>
         {
-            if (home.Validate() is { } error) return Results.BadRequest(error);
+            if (home.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(home);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -322,7 +341,7 @@ public static class WebApplicationExtensions
 
         app.MapPut("/display/household", (HouseholdSettings household, HouseholdSettingsStore store, FrameRenderService frame) =>
         {
-            if (household.Validate() is { } error) return Results.BadRequest(error);
+            if (household.Validate() is { } error) return Results.BadRequest(new { error });
             var saved = store.Save(household);
             frame.Invalidate();
             return Results.Ok(saved);
@@ -333,7 +352,7 @@ public static class WebApplicationExtensions
             string? q, GeocodingClient geocoder, IFusionCache cache, CancellationToken ct) =>
         {
             var query = q?.Trim() ?? "";
-            if (query.Length is < 2 or > 100) return Results.BadRequest("q must be 2–100 characters");
+            if (query.Length is < 2 or > 100) return Results.BadRequest(new { error = "q must be 2–100 characters" });
             try
             {
                 var places = await cache.GetOrSetAsync<List<Place>>(

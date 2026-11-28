@@ -18,6 +18,8 @@ class ModeStore {
     palette = $state<FramePalette>('color');
     loaded = $state(false);
     error = $state(false);
+    /** Counts photos moved on with Next photo, so views showing the held photo ask again. */
+    photoMoves = $state(0);
 
     /** The upload "Show on frame" has pinned, if any. */
     get pinnedPhotoId(): string | null {
@@ -68,6 +70,16 @@ export async function setOverride(manual: ModeOverride) {
     }
 }
 
+/** Moves the frame's current mode on to its next photo, and the panel with it. False when
+ *  Display doesn't mark the mode `next_photo`, or couldn't give it one. */
+export async function nextPhoto(): Promise<boolean> {
+    const current = modeStore.current;
+    if (!current?.next_photo) return false;
+    const next = await api.display.nextPhoto(current.mode);
+    if (next) modeStore.photoMoves++;
+    return next !== null;
+}
+
 /** Back to the schedule. With `photoId`, only if that photo is the one pinned. */
 export async function clearOverride(photoId?: string) {
     const cleared = await api.display.clearOverride(photoId);
@@ -91,4 +103,9 @@ export async function setPalette(palette: FramePalette) {
 /** "Show on frame": pin one upload until it's switched off — no expiry. */
 export function pinPhoto(photoId: string) {
     return setOverride({ mode: 'photo', until: null, photo_id: photoId });
+}
+
+/** "Show on frame": pins the photo until switched off; pinning another moves the pin. */
+export function togglePhotoPin(photoId: string) {
+    return modeStore.pinnedPhotoId === photoId ? clearOverride(photoId) : pinPhoto(photoId);
 }

@@ -13,7 +13,7 @@ public sealed class GoogleAuthServiceTests
 
     private static GoogleAuthService MakeService(TempDatabase db, FakeTimeProvider time)
     {
-        var store = new CalendarStore(db.Db, TestDataProtection.Provider, time);
+        var store = new CalendarStore(db.Db, TestDataProtection.Provider);
         store.Migrate();
 
         var config = new ConfigurationBuilder()
@@ -28,16 +28,29 @@ public sealed class GoogleAuthServiceTests
         return new GoogleAuthService(store, config, time);
     }
 
+    /// <summary>The state an auth URL carries.</summary>
+    private static string StateOf(string url) =>
+        System.Web.HttpUtility.ParseQueryString(new Uri(url).Query)["state"]!;
+
     [Fact]
-    public void GenerateAuthUrl_ReturnsUrlContainingStateAndPromptConsent()
+    public void GenerateAuthUrl_IssuesAStateTheCallbackAcceptsAndPromptsConsent()
     {
         using var db = new TempDatabase();
         var authService = MakeService(db, new FakeTimeProvider(DateTimeOffset.UtcNow));
 
-        var url = authService.GenerateAuthUrl("state-123");
+        var url = authService.GenerateAuthUrl();
 
-        Assert.Contains("state=state-123", url);
         Assert.Contains("prompt=consent", url);
+        Assert.True(authService.ValidateAndConsumeState(StateOf(url)));
+    }
+
+    [Fact]
+    public void GenerateAuthUrl_EachCallIssuesANewState()
+    {
+        using var db = new TempDatabase();
+        var authService = MakeService(db, new FakeTimeProvider(DateTimeOffset.UtcNow));
+
+        Assert.NotEqual(StateOf(authService.GenerateAuthUrl()), StateOf(authService.GenerateAuthUrl()));
     }
 
     [Theory]
@@ -61,7 +74,7 @@ public sealed class GoogleAuthServiceTests
         using var db = new TempDatabase();
         var authService = MakeService(db, new FakeTimeProvider(DateTimeOffset.UtcNow));
 
-        var url = authService.GenerateAuthUrl("state-123");
+        var url = authService.GenerateAuthUrl();
 
         Assert.Contains($"client_id={ClientId}", url);
         Assert.Contains(Uri.EscapeDataString(RedirectUri), url);
@@ -81,10 +94,10 @@ public sealed class GoogleAuthServiceTests
     {
         using var db = new TempDatabase();
         var authService = MakeService(db, new FakeTimeProvider(DateTimeOffset.UtcNow));
-        authService.GenerateAuthUrl("state-123");
+        var state = StateOf(authService.GenerateAuthUrl());
 
-        Assert.True(authService.ValidateAndConsumeState("state-123"));
-        Assert.False(authService.ValidateAndConsumeState("state-123"));
+        Assert.True(authService.ValidateAndConsumeState(state));
+        Assert.False(authService.ValidateAndConsumeState(state));
     }
 
     [Fact]
@@ -93,11 +106,11 @@ public sealed class GoogleAuthServiceTests
         using var db = new TempDatabase();
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var authService = MakeService(db, time);
-        authService.GenerateAuthUrl("state-123");
+        var state = StateOf(authService.GenerateAuthUrl());
 
         time.Advance(TimeSpan.FromMinutes(10));
 
-        Assert.True(authService.ValidateAndConsumeState("state-123"));
+        Assert.True(authService.ValidateAndConsumeState(state));
     }
 
     [Fact]
@@ -106,28 +119,11 @@ public sealed class GoogleAuthServiceTests
         using var db = new TempDatabase();
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var authService = MakeService(db, time);
-        authService.GenerateAuthUrl("state-123");
+        var state = StateOf(authService.GenerateAuthUrl());
 
         time.Advance(TimeSpan.FromMinutes(10) + TimeSpan.FromTicks(1));
 
-        Assert.False(authService.ValidateAndConsumeState("state-123"));
-    }
-
-    [Fact]
-    public void GenerateAuthUrl_SameStateCalledTwice_OverwritesExpiry()
-    {
-        using var db = new TempDatabase();
-        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var authService = MakeService(db, time);
-
-        authService.GenerateAuthUrl("state-123"); // expires at start + 10min
-
-        time.Advance(TimeSpan.FromMinutes(6));
-        authService.GenerateAuthUrl("state-123"); // refreshed: expires at start + 16min
-
-        time.Advance(TimeSpan.FromMinutes(5)); // now start + 11min: past the original expiry, not the refreshed one
-
-        Assert.True(authService.ValidateAndConsumeState("state-123"));
+        Assert.False(authService.ValidateAndConsumeState(state));
     }
 
     [Fact]

@@ -191,7 +191,7 @@ describe('display.home', () => {
 
 describe('display.saveHome', () => {
     it("throws HomeSettingsRejected with Display's reason on a 400", async () => {
-        respond(400, 'latitude out of range');
+        respond(400, { error: 'latitude out of range' });
         const error = await api.display.saveHome(home).catch((e: unknown) => e);
         expect(error).toBeInstanceOf(HomeSettingsRejected);
         expect((error as Error).message).toBe('latitude out of range');
@@ -232,10 +232,10 @@ describe('photos', () => {
         expect(await api.photos.sources()).toEqual(['unsplash']);
     });
 
-    it('falls back to an empty list when uploads fail', async () => {
+    it('reports a failed uploads list as null and falls back on groups', async () => {
         unreachable();
         respond(500);
-        expect(await api.photos.list()).toEqual([]);
+        expect(await api.photos.list()).toBeNull();
         expect(await api.photos.groups()).toEqual([]);
     });
 

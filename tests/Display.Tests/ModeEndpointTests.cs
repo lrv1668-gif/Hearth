@@ -49,6 +49,25 @@ public sealed class ModeEndpointTests : IDisposable
         Assert.Equal(new ResolvedMode(FrameModes.Ambient, "default", null), await Mode());
     }
 
+    [Theory]
+    [InlineData("ambient", null, true)]
+    [InlineData("photo", null, true)]
+    [InlineData("photo", "p1", false)] // a pinned photo doesn't move on
+    [InlineData("daily", null, false)]
+    [InlineData("note", null, false)]
+    public void NextPhoto_OnlyInANextPhotoModeWithNothingPinned(string mode, string? photoId, bool expected)
+    {
+        Assert.Equal(expected, new ResolvedMode(mode, "override", null, photoId).NextPhoto);
+    }
+
+    [Fact]
+    public async Task GetMode_SaysWhetherNextPhotoApplies()
+    {
+        var json = await _client.GetStringAsync("/display/mode");
+
+        Assert.Contains("\"next_photo\":true", json); // the default mode, Ambient
+    }
+
     [Fact]
     public async Task PutSchedule_RuleCoveringNow_ModeFollowsIt()
     {

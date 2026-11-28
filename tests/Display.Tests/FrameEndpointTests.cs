@@ -310,6 +310,72 @@ public sealed class FrameEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Client.GetAsync("/display/photo?mode=ambient")).StatusCode);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("?mode=daily")]
+    public async Task NextPhoto_NotAmbientOrPhoto_400(string query)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.PostAsync("/display/photo/next" + query, null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task NextPhoto_NoPhotosUrl_503()
+    {
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Client.PostAsync("/display/photo/next?mode=ambient", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task NextPhoto_PanelInThatMode_HoldsTheNextPhotoAndRedrawsWithIt()
+    {
+        _withPhotos = true;
+        await Client.PutAsJsonAsync("/display/mode/override", new { mode = "ambient" });
+        await Frame();
+        Assert.Contains("\"id\":\"s1\"", RenderedPhoto);
+        _photos.ResponseJson = Unsplash("s2");
+        var renders = _renderer.RequestCount;
+
+        var response = await Client.PostAsync("/display/photo/next?mode=ambient", null);
+        var next = await response.Content.ReadFromJsonAsync<FramePhoto>(HearthJson.SnakeCaseLower);
+        await RendersSince(renders);
+        var held = await Client.GetFromJsonAsync<FramePhoto>("/display/photo?mode=ambient", HearthJson.SnakeCaseLower);
+
+        Assert.Equal("s2", next?.Id);
+        Assert.Equal("s2", held?.Id);
+        Assert.Contains("\"id\":\"s2\"", RenderedPhoto);
+    }
+
+    [Fact]
+    public async Task NextPhoto_PanelInAnotherMode_HoldsItWithoutARedraw()
+    {
+        _withPhotos = true;
+        await Client.PutAsJsonAsync("/display/mode/override", new { mode = "night" });
+        await Frame();
+        await Client.GetAsync("/display/photo?mode=ambient");
+        _photos.ResponseJson = Unsplash("s2");
+        var renders = _renderer.RequestCount;
+
+        var next = await (await Client.PostAsync("/display/photo/next?mode=ambient", null))
+            .Content.ReadFromJsonAsync<FramePhoto>(HearthJson.SnakeCaseLower);
+        await Task.Delay(200); // a redraw would have reached the renderer by now
+
+        Assert.Equal("s2", next?.Id);
+        Assert.Equal(renders, _renderer.RequestCount);
+    }
+
+    [Fact]
+    public async Task NextPhoto_PinnedPhoto_StaysOnIt()
+    {
+        _withPhotos = true;
+        _photos.ByPath["/photos/uploads"] = (HttpStatusCode.OK,
+            """[{"id":"u1","url":"/photos/files/u1.jpg","thumb_url":null,"caption":null},{"id":"u2","url":"/photos/files/u2.jpg","thumb_url":null,"caption":null}]""");
+        await Client.PutAsJsonAsync("/display/mode/override", new { mode = "photo", photo_id = "u2" });
+
+        var next = await (await Client.PostAsync("/display/photo/next?mode=photo", null))
+            .Content.ReadFromJsonAsync<FramePhoto>(HearthJson.SnakeCaseLower);
+
+        Assert.Equal("u2", next?.Id);
+    }
+
     private static string Unsplash(string id) =>
         $$"""{"id":"{{id}}","url":"https://images.unsplash.com/{{id}}","thumb_url":null,"description":null,"photographer_name":"Ana","unsplash_link":"https://unsplash.com/{{id}}","source":"unsplash"}""";
 

@@ -61,6 +61,12 @@ public sealed class FeedUrlValidatorTests
     [InlineData("http://[::ffff:127.0.0.1]/feed")]
     [InlineData("http://[::ffff:192.168.1.1]/feed")]
     [InlineData("http://[::ffff:169.254.169.254]/feed")]
+    [InlineData("http://[64:ff9b::a00:1]/feed")]       // NAT64 → 10.0.0.1
+    [InlineData("http://[64:ff9b::7f00:1]/feed")]      // NAT64 → 127.0.0.1
+    [InlineData("http://[2002:c0a8:101::1]/feed")]     // 6to4 → 192.168.1.1
+    [InlineData("http://[2002:a9fe:a9fe::]/feed")]     // 6to4 → 169.254.169.254
+    [InlineData("http://[::10.0.0.1]/feed")]           // IPv4-compatible → 10.0.0.1
+    [InlineData("http://[::102]/feed")]                // IPv4-compatible → 0.0.1.2
     public async Task ResolvePinnedAddressAsync_LiteralNonPublicIpv6_ReturnsNull(string url)
     {
         Assert.Null(await MakeValidator().ResolvePinnedAddressAsync(url));
@@ -72,6 +78,8 @@ public sealed class FeedUrlValidatorTests
     [InlineData("http://172.15.0.1/feed")]
     [InlineData("http://172.32.0.1/feed")]
     [InlineData("https://[2606:2800:220:1:248:1893:25c8:1946]/feed")]
+    [InlineData("http://[64:ff9b::808:808]/feed")]     // NAT64 → 8.8.8.8
+    [InlineData("http://[2002:808:808::1]/feed")]      // 6to4 → 8.8.8.8
     public async Task ResolvePinnedAddressAsync_LiteralPublicIp_ReturnsAddress(string url)
     {
         Assert.NotNull(await MakeValidator().ResolvePinnedAddressAsync(url));

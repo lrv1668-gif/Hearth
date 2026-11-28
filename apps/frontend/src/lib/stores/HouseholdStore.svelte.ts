@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { autosave } from '#lib/autosave.svelte.ts';
 import { api, type HouseholdSettings } from '#lib/api.ts';
 import type { RssFeed } from '#lib/constants/rss.ts';
 import type { TrainStop } from '#lib/constants/trains.ts';
@@ -6,8 +7,6 @@ import type { TrainStop } from '#lib/constants/trains.ts';
 /** Where SettingsStore parks the feeds and stops it finds in an old localStorage
  *  snapshot, so they can be moved to the Display service once (see loadHousehold). */
 export const LEGACY_HOUSEHOLD_KEY = 'hearth-household-legacy';
-
-const SAVE_DELAY_MS = 400;
 
 export interface Household {
     rssFeeds: RssFeed[];
@@ -114,32 +113,18 @@ async function migrateLegacy() {
 }
 
 /**
- * Saves every change back to the Display service, debounced. Call once the lists have
- * loaded (it skips the initial values); returns the cleanup for onMount.
+ * Saves every change back to the Display service, debounced and retried until it lands.
+ * Call once the lists have loaded (it skips the initial values); returns the cleanup for onMount.
  */
 export function syncHousehold(): () => void {
-    let last = JSON.stringify(household.snapshot());
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = $effect.root(() => {
-        $effect(() => {
-            const next = household.snapshot();
-            const json = JSON.stringify(next);
-            if (json === last || household.error || !household.loaded) return;
-            clearTimeout(timer);
-            timer = setTimeout(async () => {
-                try {
-                    await api.display.saveHousehold(toSaved(next));
-                    last = json;
-                } catch {
-                    household.error = true;
-                }
-            }, SAVE_DELAY_MS);
-        });
+    return autosave({
+        snapshot: () => household.snapshot(),
+        save: (next) => api.display.saveHousehold(toSaved(next)),
+        // A failed load: saving now would put empty lists over the real ones
+        canSave: () => household.loaded && !household.error,
+        onSaved: () => (household.error = false),
+        onFailed: () => (household.error = true),
     });
-    return () => {
-        clearTimeout(timer);
-        stop();
-    };
 }
 
 export function subscribeToRssFeed(title: string, url: string) {

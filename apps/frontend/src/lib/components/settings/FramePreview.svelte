@@ -63,7 +63,8 @@
     // source — a pick of the preview's own could differ), handed to every view, so Live,
     // Screen, Paper and the frame itself all show the same one. Asked
     // again when the mode changes, after each settings save lands (a new photo choice picks
-    // a new one there), when the pinned photo changes, and every minute to follow the
+    // a new one there), when the pinned photo changes or the Mode card's Next photo moves it
+    // on, and every minute to follow the
     // panel's next photo. Undefined while the first answer loads.
     const PHOTO_REFRESH_MS = 60_000;
     const photoMode = $derived(previewMode === 'ambient' || previewMode === 'photo');
@@ -73,7 +74,7 @@
         if (!photoMode || !frameSettings.loaded || !modeStore.loaded) return;
         const mode = previewMode as 'ambient' | 'photo';
         // Read to ask again when they change
-        void [frameSettings.saves, modeStore.current?.photo_id, photoTick];
+        void [frameSettings.saves, modeStore.current?.photo_id, modeStore.photoMoves, photoTick];
         const key = JSON.stringify([mode, frameSettings.orientation]);
         if (key !== photoKey) {
             photoKey = key;

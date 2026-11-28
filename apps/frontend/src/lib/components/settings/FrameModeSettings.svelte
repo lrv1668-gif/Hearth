@@ -1,6 +1,6 @@
 <script lang="ts">
     import { MAX_RULE_MODES } from '#lib/constants/frameLimits.ts';
-    import { ArrowDown, ArrowUp, Plus, X } from '@lucide/svelte';
+    import { ArrowDown, ArrowUp, Plus, SkipForward, X } from '@lucide/svelte';
     import type { ModeRule } from '#lib/api.ts';
     import {
         DEFAULT_ROTATE_MINUTES,
@@ -11,7 +11,7 @@
         type FrameModeId,
         type ModeDay,
     } from '#lib/constants/frameModes.ts';
-    import { clearOverride, modeStore, saveSchedule, setOverride } from '#lib/stores/ModeStore.svelte.ts';
+    import { clearOverride, modeStore, nextPhoto, saveSchedule, setOverride } from '#lib/stores/ModeStore.svelte.ts';
     import { settingsHref } from '#lib/constants/settingsSections.ts';
     import { DEFAULT_QUIET_HOURS } from '#lib/frame/settings.ts';
     import { clockLabel } from '#lib/frame/status.ts';
@@ -59,6 +59,16 @@
         if (current.reason === 'schedule') return `From the schedule${until}.`;
         return `The default mode${current.until ? `, until the schedule changes at ${timeLabel(current.until)}` : ''}.`;
     });
+
+    // Only where Display says Next photo applies (FrameModes.NextPhoto, and not a pinned photo)
+    const canSkip = $derived(!!current?.next_photo);
+    let skipping = $state(false);
+    let skipFailed = $state(false);
+    async function skip() {
+        skipping = true;
+        skipFailed = !(await nextPhoto());
+        skipping = false;
+    }
 
     function show() {
         const until =
@@ -127,7 +137,8 @@ that beats the schedule for an hour, until midnight, or until changed), then the
 default mode and the time-of-day rules (each one mode, or several it rotates through
 every few minutes), and the quiet hours (saved with the frame
 settings) when the panel holds its picture. Held by the Display service, shared by every
-device; the frame's Button B steps to the next mode the same way. Today's schedule is
+device; the frame's Button B steps to the next mode the same way. In Ambient and Photo,
+Next photo moves the frame on to its next photo now. Today's schedule is
 drawn as a timeline above the rules. Whether the frame is checking in is FrameStatusBar's.
 -->
 {#if modeStore.error}
@@ -142,8 +153,20 @@ drawn as a timeline above the rules. Whether the frame is checking in is FrameSt
                 <span class="font-semibold">{frameModeLabel(current.mode)}</span>
                 <span class="text-(--text-2)">· {why}</span>
             </p>
-            {#if current.reason === 'override'}
-                <Button variant="link" class="mt-2" onclick={() => clearOverride()}>Back to schedule</Button>
+            {#if canSkip || current.reason === 'override'}
+                <div class="mt-2 flex flex-wrap items-center gap-4">
+                    {#if canSkip}
+                        <Button size="sm" onclick={skip} disabled={skipping}>
+                            <SkipForward class="icon-sm" aria-hidden="true" /> Next photo
+                        </Button>
+                    {/if}
+                    {#if current.reason === 'override'}
+                        <Button variant="link" onclick={() => clearOverride()}>Back to schedule</Button>
+                    {/if}
+                </div>
+            {/if}
+            {#if skipFailed}
+                <InlineMessage tone="error" class="mt-2">Couldn't get the next photo.</InlineMessage>
             {/if}
         {:else if modeStore.loaded && !modeStore.error}
             <p class="type-body text-(--text-2)">Unknown.</p>
