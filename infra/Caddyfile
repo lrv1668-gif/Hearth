@@ -12,16 +12,28 @@
     @compress not path /logs*
     encode @compress zstd gzip
 
-    # Hearth has no login, so a page on another site must not be able to change things here.
+    # Hearth has no login, so a page anywhere else must not be able to change things here.
     # Browsers preflight JSON writes (and no service allows them), but not a form post or a
     # body-less POST — photo uploads, the frame's mode and palette buttons. Browsers label
-    # every request with where it came from; the frame client and curl send no such header.
-    @crossSiteWrite {
+    # every request with where it came from; anything but this origin is refused, "same-site"
+    # included (another port or app on this host, a sibling subdomain). The frame client and
+    # curl send no such header; "none" is a request the person made themselves.
+    @crossOriginWrite {
         not method GET HEAD OPTIONS
-        header Sec-Fetch-Site cross-site
+        header Sec-Fetch-Site *
+        not header Sec-Fetch-Site same-origin
+        not header Sec-Fetch-Site none
+    }
+    # A full Chromium capture per request: another page's <img> mustn't be able to queue them
+    @crossOriginRender {
+        path /display/preview*
+        header Sec-Fetch-Site *
+        not header Sec-Fetch-Site same-origin
+        not header Sec-Fetch-Site none
     }
     # A rewrite, because it runs before every handle below; a respond here would sort after them
-    rewrite @crossSiteWrite /cross-site-blocked
+    rewrite @crossOriginWrite /cross-site-blocked
+    rewrite @crossOriginRender /cross-site-blocked
     handle /cross-site-blocked {
         respond "cross-site requests are not allowed" 403
     }

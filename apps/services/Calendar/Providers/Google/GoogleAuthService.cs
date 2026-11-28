@@ -18,9 +18,10 @@ public sealed class GoogleAuthService(CalendarStore store, IConfiguration config
 
     private readonly OAuthStateStore _pendingStates = new(timeProvider);
 
-    public string GenerateAuthUrl(string state)
+    /// <summary>Google's consent page, carrying a newly issued CSRF state for the callback to check.</summary>
+    public string GenerateAuthUrl()
     {
-        _pendingStates.Remember(state);
+        var state   = _pendingStates.Issue();
         var flow    = BuildFlow();
         var request = flow.CreateAuthorizationCodeRequest(config["GOOGLE_REDIRECT_URI"]!);
         request.State = state;

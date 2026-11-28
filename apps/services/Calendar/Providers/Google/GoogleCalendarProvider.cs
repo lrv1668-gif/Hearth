@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Calendar.v3;
@@ -8,6 +7,7 @@ using Google.Apis.Tasks.v1;
 using Calendar.Providers;
 using Calendar.Records;
 using ServiceDefaults;
+using ZiggyCreatures.Caching.Fusion;
 using GTask = Google.Apis.Tasks.v1.Data.Task;
 
 namespace Calendar.Providers.Google;
@@ -15,49 +15,73 @@ namespace Calendar.Providers.Google;
 public sealed class GoogleCalendarProvider(
     CalendarStore store,
     GoogleAuthService authService,
+    IFusionCache cache,
     TimeProvider time,
     ILogger<GoogleCalendarProvider> logger) : ICalendarProvider
 {
     private const string Key = GoogleAuthService.ProviderKey;
-    private static readonly TimeSpan CacheTtl           = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan TokenRefreshBuffer = TimeSpan.FromSeconds(30);
+
+    // Keyed by account alone, like a subscribed calendar: the window only moves at UTC
+    // midnight, well inside what a 5-minute-old copy still covers
+    internal const string CacheKey = "google:items";
+
+    // Fail-safe keeps the last good copy through a Google outage or a token that stopped
+    // refreshing; UpstreamFailures then reports it in Settings → Diagnostics
+    private static readonly FusionCacheEntryOptions CacheOptions = new()
+    {
+        Duration = TimeSpan.FromMinutes(5),
+        IsFailSafeEnabled = true,
+        FailSafeMaxDuration = TimeSpan.FromDays(1),
+        FailSafeThrottleDuration = TimeSpan.FromMinutes(1),
+        FactorySoftTimeout = HearthCache.SoftTimeout,
+        EagerRefreshThreshold = HearthCache.EagerRefresh,
+    };
 
     public string ProviderKey   => Key;
     public bool IsAuthenticated => store.HasToken(Key);
     public bool IsConnected     => IsAuthenticated;
 
-    public string GetAuthUrl(string state)                             => authService.GenerateAuthUrl(state);
-    public Task HandleCallbackAsync(string code, CancellationToken ct) => authService.HandleCallbackAsync(code, ct);
-    public void Disconnect()                                           => store.Clear(Key);
+    public string GetAuthUrl() => authService.GenerateAuthUrl();
+
+    /// <summary>Saves the new sign-in's tokens and drops the items cached for whoever was signed in before.</summary>
+    public async Task HandleCallbackAsync(string code, CancellationToken ct = default)
+    {
+        await authService.HandleCallbackAsync(code, ct);
+        await cache.RemoveAsync(CacheKey, token: ct);
+    }
+
+    public void Disconnect()
+    {
+        store.Clear(Key);
+        cache.Remove(CacheKey);
+    }
+
+    /// <summary>Makes the next read ask Google again; the old copy stays as the fail-safe.</summary>
+    public Task RefreshAsync(CancellationToken ct = default) => cache.ExpireAsync(CacheKey, token: ct).AsTask();
 
     public async Task<IEnumerable<CalendarItem>> GetItemsAsync(
         DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)
     {
-        // 1. Serve from cache if fresh and fetched for this range (it moves on at UTC midnight)
-        var range  = CacheRange(from, to);
-        var cached = store.LoadItemsCache(Key);
-        if (cached is not null && cached.Value.Range == range && time.GetUtcNow() - cached.Value.CachedAt < CacheTtl)
-            return JsonSerializer.Deserialize<List<CalendarItem>>(cached.Value.Json, HearthJson.SnakeCaseLower) ?? [];
-
-        // 2. Load stored token
-        var token = store.LoadToken(Key);
-        if (token is null)
-        {
-            logger.LogWarning("Google token missing despite IsAuthenticated=true; returning empty items.");
-            return [];
-        }
-
-        // 3. Refresh if near expiry, then build API clients
-        string accessToken;
         try
         {
-            accessToken = await EnsureFreshAccessTokenAsync(token, ct);
+            return await cache.GetOrSetAsync<List<CalendarItem>>(
+                CacheKey, (_, token) => FetchItemsAsync(from, to, token), CacheOptions, ct);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning("Google token refresh failed; returning empty items. Will retry next request.");
+            // Never fetched successfully since the cache was last cleared
+            logger.LogWarning(ex, "Couldn't read Google Calendar; returning no items.");
             return [];
         }
+    }
+
+    /// <summary>Events and tasks from Google. Throws on any failure, so the fail-safe keeps the last good copy.</summary>
+    private async Task<List<CalendarItem>> FetchItemsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        var token = store.LoadToken(Key)
+            ?? throw new InvalidOperationException("No Google token stored; reconnect Google Calendar.");
+        var accessToken = await EnsureFreshAccessTokenAsync(token, ct);
 
         var initializer = new BaseClientService.Initializer
         {
@@ -65,19 +89,11 @@ public sealed class GoogleCalendarProvider(
             ApplicationName       = "Hearth",
         };
 
-        // 4. Fetch events and tasks in parallel
         var eventsTask = FetchCalendarEventsAsync(initializer, from, to, ct);
         var tasksTask  = FetchGoogleTasksAsync(initializer, from, to, ct);
-
         await Task.WhenAll(eventsTask, tasksTask);
 
-        var items = new List<CalendarItem>(eventsTask.Result.Count + tasksTask.Result.Count);
-        items.AddRange(eventsTask.Result);
-        items.AddRange(tasksTask.Result);
-
-        // 5. Persist cache and return
-        store.SaveItemsCache(Key, range, JsonSerializer.Serialize(items, HearthJson.SnakeCaseLower));
-        return items;
+        return [.. eventsTask.Result, .. tasksTask.Result];
     }
 
     public async Task SetTaskCompletedAsync(
@@ -103,14 +119,12 @@ public sealed class GoogleCalendarProvider(
         task.Completed = completed ? time.GetUtcNow().ToString("o") : null;
         await svc.Tasks.Update(task, taskListId, taskId).ExecuteAsync(ct);
 
-        // Invalidate cache so next /calendar/items re-fetches from Google
-        store.InvalidateItemsCache(Key);
+        // The next /calendar/items re-fetches from Google
+        await RefreshAsync(ct);
     }
 
     internal static bool NeedsTokenRefresh(DateTimeOffset expiresAt, DateTimeOffset now) =>
         expiresAt <= now + TokenRefreshBuffer;
-
-    internal static string CacheRange(DateTimeOffset from, DateTimeOffset to) => $"{from.UtcDateTime:o}/{to.UtcDateTime:o}";
 
     private async Task<string> EnsureFreshAccessTokenAsync(CalendarToken token, CancellationToken ct)
     {
@@ -129,7 +143,7 @@ public sealed class GoogleCalendarProvider(
             return credential.Token.AccessToken;
         }
 
-        return token.AccessToken;
+        throw new InvalidOperationException("Google refused to refresh the access token; reconnect Google Calendar.");
     }
 
     private async Task<List<CalendarItem>> FetchCalendarEventsAsync(
@@ -139,30 +153,22 @@ public sealed class GoogleCalendarProvider(
         CancellationToken ct)
     {
         var calService = new CalendarService(initializer);
-        try
-        {
-            var req = calService.Events.List("primary");
-            req.SingleEvents          = true;
-            req.OrderBy               = EventsResource.ListRequest.OrderByEnum.StartTime;
-            req.TimeMinDateTimeOffset = from;
-            req.TimeMaxDateTimeOffset = to;
-            req.MaxResults            = 2500;
+        var req = calService.Events.List("primary");
+        req.SingleEvents          = true;
+        req.OrderBy               = EventsResource.ListRequest.OrderByEnum.StartTime;
+        req.TimeMinDateTimeOffset = from;
+        req.TimeMaxDateTimeOffset = to;
+        req.MaxResults            = 2500;
 
-            var allItems = new List<Event>();
-            do
-            {
-                var resp = await req.ExecuteAsync(ct);
-                allItems.AddRange(resp.Items ?? []);
-                req.PageToken = resp.NextPageToken;
-            } while (!string.IsNullOrEmpty(req.PageToken));
-
-            return MapCalendarEvents(allItems);
-        }
-        catch (Exception ex)
+        var allItems = new List<Event>();
+        do
         {
-            logger.LogWarning(ex, "Google Calendar API error; skipping events.");
-            return [];
-        }
+            var resp = await req.ExecuteAsync(ct);
+            allItems.AddRange(resp.Items ?? []);
+            req.PageToken = resp.NextPageToken;
+        } while (!string.IsNullOrEmpty(req.PageToken));
+
+        return MapCalendarEvents(allItems);
     }
 
     private async Task<List<CalendarItem>> FetchGoogleTasksAsync(
@@ -172,42 +178,34 @@ public sealed class GoogleCalendarProvider(
         CancellationToken ct)
     {
         var svc = new TasksService(initializer);
-        try
+        // Fetch all tasks without date filters — Google Tasks stores due dates as midnight UTC
+        // ("2026-06-01T00:00:00.000Z"), so using DueMin=UtcNow would exclude every task due
+        // "today" because midnight < current time. Filter in-memory instead.
+        var req = svc.Tasks.List("@default");
+        req.ShowCompleted = true;
+        req.ShowHidden    = false;
+        req.MaxResults    = 100;
+
+        var allTasks = new List<GTask>();
+        do
         {
-            // Fetch all tasks without date filters — Google Tasks stores due dates as midnight UTC
-            // ("2026-06-01T00:00:00.000Z"), so using DueMin=UtcNow would exclude every task due
-            // "today" because midnight < current time. Filter in-memory instead.
-            var req = svc.Tasks.List("@default");
-            req.ShowCompleted = true;
-            req.ShowHidden    = false;
-            req.MaxResults    = 100;
+            var resp = await req.ExecuteAsync(ct);
+            allTasks.AddRange(resp.Items ?? []);
+            req.PageToken = resp.NextPageToken;
+        } while (!string.IsNullOrEmpty(req.PageToken));
 
-            var allTasks = new List<GTask>();
-            do
-            {
-                var resp = await req.ExecuteAsync(ct);
-                allTasks.AddRange(resp.Items ?? []);
-                req.PageToken = resp.NextPageToken;
-            } while (!string.IsNullOrEmpty(req.PageToken));
+        var fromDate = from.UtcDateTime.Date;
+        var toDate   = to.UtcDateTime.Date;
 
-            var fromDate = from.UtcDateTime.Date;
-            var toDate   = to.UtcDateTime.Date;
-
-            var filtered = allTasks.Where(t =>
-            {
-                if (t.Due is null) return true; // undated tasks always shown
-                return DateTimeOffset.TryParse(t.Due, out var due) &&
-                       due.UtcDateTime.Date >= fromDate &&
-                       due.UtcDateTime.Date <= toDate;
-            }).ToList();
-
-            return MapGoogleTasks(filtered, "@default");
-        }
-        catch (Exception ex)
+        var filtered = allTasks.Where(t =>
         {
-            logger.LogWarning(ex, "Google Tasks API error; skipping tasks.");
-            return [];
-        }
+            if (t.Due is null) return true; // undated tasks always shown
+            return DateTimeOffset.TryParse(t.Due, out var due) &&
+                   due.UtcDateTime.Date >= fromDate &&
+                   due.UtcDateTime.Date <= toDate;
+        }).ToList();
+
+        return MapGoogleTasks(filtered, "@default");
     }
 
     internal static List<CalendarItem> MapCalendarEvents(IList<Event> items)

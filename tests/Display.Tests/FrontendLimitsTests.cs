@@ -52,7 +52,7 @@ public sealed partial class FrontendLimitsTests
     public void FrameLimits_EveryConstantIsChecked()
     {
         var checkedNames = Limits.Select(row => (string)row[0]).ToHashSet();
-        Assert.Empty(Frontend.Keys.Where(name => !checkedNames.Contains(name)));
+        Assert.DoesNotContain(Frontend.Keys, name => !checkedNames.Contains(name));
     }
 
     [GeneratedRegex(@"^export const (\w+) = (\d+);", RegexOptions.Multiline)]

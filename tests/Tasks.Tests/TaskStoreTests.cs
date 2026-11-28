@@ -18,6 +18,15 @@ public sealed class TaskStoreTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
+    public void Migrate_IndexesTasksBySeries()
+    {
+        var index = _db.Db.QueryOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'ix_lu_tasks_series'", r => r.GetString(0));
+
+        Assert.Contains("series_id", index);
+    }
+
+    [Fact]
     public void Create_NonRecurring_AppearsInListWithoutSeries()
     {
         var created = _store.Create("Buy milk", null, null, null, null, null, null, null, null);

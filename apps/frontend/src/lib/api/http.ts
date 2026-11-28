@@ -23,6 +23,10 @@ export async function getSaved<T>(url: string, options?: Timeout): Promise<T | n
     return (res.json() as Promise<T>).catch(() => undefined);
 }
 
+/** How long a write waits before it gives up and rejects, so a hung service can't leave a
+ *  save spinning forever. Photo uploads don't come through here. */
+export const WRITE_TIMEOUT_MS = 30_000;
+
 /** null instead of throwing when the service can't be reached or `timeoutMs` passes. */
 export function tryFetch(url: string, { timeoutMs, ...init }: RequestOptions = {}): Promise<Response | null> {
     const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
@@ -45,15 +49,18 @@ export async function patch(url: string, body: unknown): Promise<boolean> {
     return (await sendJson('PATCH', url, body)).ok;
 }
 
+/** Rejects when the service can't be reached or WRITE_TIMEOUT_MS passes. */
 export function sendJson(method: 'POST' | 'PUT' | 'PATCH', url: string, body: unknown): Promise<Response> {
     return fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
     });
 }
 
+/** Rejects when the service can't be reached or WRITE_TIMEOUT_MS passes. */
 export async function del(url: string): Promise<boolean> {
-    const res = await fetch(url, { method: 'DELETE' });
+    const res = await fetch(url, { method: 'DELETE', signal: AbortSignal.timeout(WRITE_TIMEOUT_MS) });
     return res.ok;
 }

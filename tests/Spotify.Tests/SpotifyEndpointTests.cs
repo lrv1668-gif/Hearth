@@ -23,6 +23,7 @@ public abstract class SpotifyEndpointTests : IDisposable
         {
             host.UseSetting("SPOTIFY_CLIENT_ID", "test-client-id");
             host.UseSetting("SPOTIFY_CLIENT_SECRET", "test-client-secret");
+            host.UseSetting("SPOTIFY_REDIRECT_URI", "https://hearth.test/spotify/callback");
             host.ConfigureTestServices(services =>
             {
                 services.AddSingleton<IDataProtectionProvider>(TestDataProtection.Provider);

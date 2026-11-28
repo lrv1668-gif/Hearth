@@ -4,8 +4,12 @@ using Tasks.Records;
 
 namespace Tasks
 {
-    public sealed class TaskStore([FromKeyedServices("tasks")] IDatabase db)
+    public sealed class TaskStore([FromKeyedServices("tasks")] IDatabase db, TimeProvider? time = null)
     {
+        private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+        private DateTime Today => _time.GetUtcNow().UtcDateTime.Date;
+
         // List() extends series as it reads, and every screen polls it: one extension at a time
         private readonly Lock _extendLock = new();
 
@@ -44,6 +48,10 @@ namespace Tasks
                 }
             }
 
+            // Every List() looks series up by id (the horizon extension, and its duplicate check
+            // per date), and a daily series adds a row a day for good
+            db.NonQuery("CREATE INDEX IF NOT EXISTS ix_lu_tasks_series ON lu_tasks (series_id, due_date)");
+
             // Canonicalize existing recurring rows that pre-date series support
             db.NonQuery("UPDATE lu_tasks SET series_id = id WHERE recurrence_unit IS NOT NULL AND series_id IS NULL");
 
@@ -81,7 +89,7 @@ namespace Tasks
         {
             ExtendNearingSeriesHorizon();
 
-            var today = DateTime.UtcNow.Date;
+            var today = Today;
             // A year either way: a daily series ticked off for years would otherwise make
             // every poll of this list longer. Undated tasks have no day to age by, so they stay.
             return db.Query("""
@@ -208,7 +216,7 @@ namespace Tasks
         {
             var horizon = endDate.HasValue
                 ? endDate.Value.Date
-                : DateTime.UtcNow.Date.AddYears(1);
+                : Today.AddYears(1);
             var current = start.Date;
             var dueDates = new List<DateTime>();
 
@@ -247,7 +255,7 @@ namespace Tasks
 
         private void ExtendNearingSeriesHorizonLocked()
         {
-            var threshold = DateTime.UtcNow.Date.AddDays(30).ToString("o");
+            var threshold = Today.AddDays(30).ToString("o");
             // With a single MAX() aggregate SQLite takes the bare columns (id, recurrence_*) from
             // the tail row, which becomes the template. The end date is read across the whole
             // series so one row missing it can't let the series run past its end.

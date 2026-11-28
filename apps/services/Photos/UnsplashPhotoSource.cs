@@ -9,8 +9,12 @@ public sealed class UnsplashPhotoSource(
     PhotoFetcher fetcher,
     HomeLocationClient home,
     IConfiguration config,
-    ILogger<UnsplashPhotoSource> logger) : IPhotoSource
+    ILogger<UnsplashPhotoSource> logger,
+    TimeProvider? time = null) : IPhotoSource
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private int _warnedMissingKey;
+
     public string Key => "unsplash";
 
     // A day per batch; fail-safe keeps the last batch for a week while Unsplash is down,
@@ -30,13 +34,15 @@ public sealed class UnsplashPhotoSource(
         var key = config["UNSPLASH_ACCESS_KEY"];
         if (string.IsNullOrEmpty(key))
         {
-            logger.LogError("UNSPLASH_ACCESS_KEY must be set. Update the .env file to add your Unsplash API key.");
+            // Once per start: Settings → Diagnostics reports it from the health check after that
+            if (Interlocked.Exchange(ref _warnedMissingKey, 1) == 0)
+                logger.LogError("UNSPLASH_ACCESS_KEY must be set. Update the .env file to add your Unsplash API key.");
             return null;
         }
 
         // Southern hemisphere flips the season mapping; without a home location, northern
         var isNorthern = (await home.GetAsync(ct)).Latitude is not < 0;
-        var query = SeasonalQuery.Expand(ctx.Query ?? "nature", DateOnly.FromDateTime(DateTime.UtcNow), isNorthern);
+        var query = SeasonalQuery.Expand(ctx.Query ?? "nature", DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime), isNorthern);
         var orientation = ctx.Orientation;
 
         try
