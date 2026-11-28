@@ -20,6 +20,12 @@ public static class FrameModes
 
     public static readonly string[] All = [Ambient, Daily, Weather, Photo, Countdown, Night, Note, Guest];
 
+    /// <summary>
+    /// The modes Settings' Next photo can move on (<c>POST /display/photo/next</c>) — ones that
+    /// show a photo <see cref="FramePhotos"/> holds. Add a mode here and the button shows for it.
+    /// </summary>
+    public static readonly string[] NextPhoto = [Ambient, Photo];
+
     public static bool IsValid(string? mode) => mode is not null && All.Contains(mode);
 
     /// <summary>The mode after <paramref name="mode"/> in <see cref="All"/>, wrapping round.</summary>
@@ -110,7 +116,11 @@ public sealed record ModeOverride(string Mode, DateTimeOffset? Until = null, str
 /// What the frame shows now and why. <paramref name="Until"/> is when that may next
 /// change — the override's expiry or the next schedule boundary; null if nothing is due.
 /// </summary>
-public sealed record ResolvedMode(string Mode, string Reason, DateTimeOffset? Until, string? PhotoId = null);
+public sealed record ResolvedMode(string Mode, string Reason, DateTimeOffset? Until, string? PhotoId = null)
+{
+    /// <summary>Whether Next photo can move this on: a <see cref="FrameModes.NextPhoto"/> mode, with no photo pinned.</summary>
+    public bool NextPhoto => FrameModes.NextPhoto.Contains(Mode) && PhotoId is null;
+}
 
 /// <summary>
 /// One stretch of a household day in the schedule: <paramref name="Start"/> to

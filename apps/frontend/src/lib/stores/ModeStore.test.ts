@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModeSchedule, ModeTimeline, ResolvedMode } from '#lib/api.ts';
 import { DEFAULT_FRAME_MODE } from '#lib/constants/frameModes.ts';
 import { mockFetch } from '#lib/test/fetch.ts';
-import { clearOverride, loadModes, modeStore, setPalette } from './ModeStore.svelte.ts';
+import { clearOverride, loadModes, modeStore, nextPhoto, setPalette } from './ModeStore.svelte.ts';
 
 const scheduled: ResolvedMode = { mode: 'daily', reason: 'schedule', until: '2026-11-09T22:00:00Z', photo_id: null };
 const pinned: ResolvedMode = { mode: 'photo', reason: 'override', until: null, photo_id: 'p1' };
@@ -30,6 +30,7 @@ beforeEach(() => {
     modeStore.palette = 'color';
     modeStore.loaded = false;
     modeStore.error = false;
+    modeStore.photoMoves = 0;
 });
 
 describe('loadModes', () => {
@@ -92,6 +93,48 @@ describe('clearOverride', () => {
         await clearOverride();
         expect(modeStore.error).toBe(true);
         expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('nextPhoto', () => {
+    const ambient: ResolvedMode = {
+        mode: 'ambient',
+        reason: 'schedule',
+        until: null,
+        photo_id: null,
+        next_photo: true,
+    };
+    const photo = {
+        id: 'u2',
+        url: '/photos/files/u2.webp',
+        thumb_url: null,
+        description: null,
+        photographer_name: null,
+        unsplash_link: null,
+        source: 'local',
+    };
+
+    it("moves the frame's mode on and tells the views showing its photo", async () => {
+        modeStore.current = ambient;
+        display({ 'POST /display/photo/next': [200, photo] });
+        expect(await nextPhoto()).toBe(true);
+        expect(call().url).toBe('/display/photo/next?mode=ambient');
+        expect(modeStore.photoMoves).toBe(1);
+    });
+
+    it('fails without counting a move when Display has no photo or is unreachable', async () => {
+        modeStore.current = ambient;
+        display({ 'POST /display/photo/next': [204] });
+        expect(await nextPhoto()).toBe(false);
+        display({});
+        expect(await nextPhoto()).toBe(false);
+        expect(modeStore.photoMoves).toBe(0);
+    });
+
+    it("does nothing in a mode Display doesn't mark next_photo", async () => {
+        modeStore.current = scheduled;
+        expect(await nextPhoto()).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
 
