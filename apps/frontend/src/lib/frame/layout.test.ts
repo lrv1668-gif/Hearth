@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { allocateLines, fitFontSize, itemsThatFit } from './layout.ts';
+import { allocateLines, fitFontSize, hasRoom, itemsThatFit } from './layout.ts';
 
 describe('allocateLines', () => {
+    it('gives an empty widget one line and its share to the others', () => {
+        const all = allocateLines(['today', 'week'], 12);
+        const lines = allocateLines(['today', 'week'], 12, new Set(['today']));
+        expect(lines.get('today')).toBe(1.2);
+        expect(lines.get('week')).toBeCloseTo(all.get('week')! * 2 - 1.2);
+        expect(allocateLines(['countdowns', 'week'], 12, new Set(['countdowns'])).get('countdowns')).toBe(1.2);
+    });
+
     it('gives a lone widget the whole column minus its heading', () => {
         expect(allocateLines(['today'], 12).get('today')).toBeCloseTo(10.95);
     });
@@ -47,5 +55,17 @@ describe('fitFontSize', () => {
 
     it('works on fractional bounds from a scaled frame', () => {
         expect(fitFontSize((px) => px <= 50, 10.5, 99.9)).toBe(50);
+    });
+});
+
+describe('hasRoom', () => {
+    it('leaves out a list widget squeezed below two lines', () => {
+        expect(hasRoom('quote', 1.4)).toBe(false);
+        expect(hasRoom('quote', 2)).toBe(true);
+    });
+
+    it('always keeps a fixed-height or empty widget', () => {
+        expect(hasRoom('countdowns', 1.2)).toBe(true);
+        expect(hasRoom('today', 1.2, new Set(['today']))).toBe(true);
     });
 });
