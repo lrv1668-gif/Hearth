@@ -25,7 +25,9 @@
     // When the frame was drawn: the panel holds a render for up to the photo interval, so
     // this is a timestamp ("Updated 3:15"), never a clock that would be wrong in between.
     const updated = $derived(updatedTime(now));
-    const today = $derived(weatherStore.forecast.find((f) => f.date === localDateKey(now)) ?? null);
+    const todayIndex = $derived(weatherStore.forecast.findIndex((f) => f.date === localDateKey(now)));
+    const today = $derived(weatherStore.forecast[todayIndex] ?? null);
+    const tomorrow = $derived(todayIndex < 0 ? null : (weatherStore.forecast[todayIndex + 1] ?? null));
 
     // Theme tokens that are a pure ink the date block may switch to.
     const INK_TOKENS = ['--block', '--accent', '--text-1', '--text-2', '--done', '--border'];
@@ -142,7 +144,7 @@ poster (FrameDatePoster) instead of the plate.
                     <p
                         class="type-label max-w-[22em] font-(family-name:--display-family) leading-tight text-(--text-2) italic"
                     >
-                        {weatherSentence(weatherStore.current, today, { withNow: false })}
+                        {weatherSentence(weatherStore.current, today, tomorrow, { withNow: false })}
                     </p>
                 {/if}
             </div>

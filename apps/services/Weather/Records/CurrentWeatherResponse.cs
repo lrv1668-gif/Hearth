@@ -7,6 +7,7 @@ namespace Weather.Records;
 /// <param name="WindDirection">Where the wind blows from, in degrees.</param>
 /// <param name="PrecipitationUnit">The forecast's rain amounts: "in" or "mm".</param>
 /// <param name="SnowfallUnit">The forecast's snow depths: "in" or "cm".</param>
+/// <param name="IsDay">Whether the sun is up (Open-Meteo's <c>is_day</c>), so a clear night shows a moon; null when Open-Meteo has none.</param>
 public record CurrentWeatherResponse(
     double Temperature,
     int WeatherCode,
@@ -21,7 +22,8 @@ public record CurrentWeatherResponse(
     int? Humidity = null,
     double? WindDirection = null,
     string PrecipitationUnit = WeatherUnits.Inches,
-    string SnowfallUnit = WeatherUnits.Inches
+    string SnowfallUnit = WeatherUnits.Inches,
+    bool? IsDay = null
 )
 {
     // Derived, not stored: a cached snapshot's category always matches its value.

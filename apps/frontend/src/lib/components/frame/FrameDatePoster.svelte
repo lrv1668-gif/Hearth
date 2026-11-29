@@ -10,7 +10,9 @@
     let { now, note = '', weather = true }: { now: Date; note?: string; weather?: boolean } = $props();
 
     const weekday = $derived(now.toLocaleDateString('en-US', { weekday: 'long' }));
-    const today = $derived(weatherStore.forecast.find((f) => f.date === localDateKey(now)) ?? null);
+    const todayIndex = $derived(weatherStore.forecast.findIndex((f) => f.date === localDateKey(now)));
+    const today = $derived(weatherStore.forecast[todayIndex] ?? null);
+    const tomorrow = $derived(todayIndex < 0 ? null : (weatherStore.forecast[todayIndex + 1] ?? null));
 </script>
 
 <!--
@@ -31,7 +33,7 @@ wall for hours, rather than an error message.
     </div>
     {#if weather && weatherStore.current}
         <p class="type-subtitle font-(family-name:--display-family) text-(--text-2) italic">
-            {weatherSentence(weatherStore.current, today)}
+            {weatherSentence(weatherStore.current, today, tomorrow)}
         </p>
     {/if}
     {#if note}

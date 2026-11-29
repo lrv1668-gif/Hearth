@@ -10,14 +10,15 @@ public sealed class WeatherFetcherTests
     private const string ValidJson = """
     {
       "current": { "time": "2026-06-28T14:15", "temperature_2m": 72.5, "weather_code": 0, "wind_speed_10m": 5.0, "uv_index": 6.4,
-                   "apparent_temperature": 75.2, "relative_humidity_2m": 41.6, "wind_direction_10m": 310 },
+                   "apparent_temperature": 75.2, "relative_humidity_2m": 41.6, "wind_direction_10m": 310, "is_day": 1 },
       "hourly": {
         "time": ["2026-06-28T13:00", "2026-06-28T14:00", "2026-06-28T15:00", "2026-06-28T16:00"],
         "temperature_2m": [71.0, 72.0, null, 74.0],
         "weather_code": [0, 1, 2, 3],
         "precipitation_probability": [10, 20.6, 30, null],
         "precipitation": [0, 0.02, 0.1, null],
-        "snowfall": [0, 0, 0.4, null]
+        "snowfall": [0, 0, 0.4, null],
+        "is_day": [1, 1, 1, 0]
       },
       "daily": {
         "time": ["2026-06-28", "2026-06-29"],
@@ -317,6 +318,36 @@ public sealed class WeatherFetcherTests
         Assert.Equal(0.02, hourly[0].Precipitation);
         Assert.Equal(0, hourly[0].Snowfall);
         Assert.Null(hourly[1].Precipitation);
+    }
+
+    [Fact]
+    public async Task FetchAsync_HourlyIsDay_MapsDayAndNight()
+    {
+        var fetcher = MakeFetcher(ValidJson);
+
+        var hourly = (await fetcher.FetchAsync(40.0, -75.0)).Hourly;
+
+        Assert.Equal([true, false], hourly.Select(h => h.IsDay));
+    }
+
+    [Fact]
+    public async Task FetchAsync_CurrentIsDay_MapsTheFlag()
+    {
+        var fetcher = MakeFetcher(ValidJson.Replace("\"is_day\": 1 }", "\"is_day\": 0 }"));
+
+        var (current, _) = await fetcher.FetchAsync(40.0, -75.0);
+
+        Assert.False(current.IsDay);
+    }
+
+    [Fact]
+    public async Task FetchAsync_HourlyIsDayMissing_ReturnsNull()
+    {
+        var fetcher = MakeFetcher(ValidJson.Replace("\"is_day\"", "\"x\""));
+
+        var hourly = (await fetcher.FetchAsync(40.0, -75.0)).Hourly;
+
+        Assert.All(hourly, h => Assert.Null(h.IsDay));
     }
 
     [Fact]
