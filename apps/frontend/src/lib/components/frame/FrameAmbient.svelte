@@ -2,7 +2,7 @@
     import FrameAlert from './FrameAlert.svelte';
     import type { Photo } from '#lib/api.ts';
     import { weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
-    import { onBlockInk, pickBlockInk, plateRect, type Pixels } from '#lib/frame/ink.ts';
+    import { PLATE_INSET, onBlockInk, pickBlockInk, plateRect, type Pixels } from '#lib/frame/ink.ts';
     import { getFrameScale } from '#lib/frame/layout.ts';
     import { isAmbientPosition } from '#lib/frame/settings.ts';
     import { updatedTime, weatherSentence } from '#lib/frame/sky.ts';
@@ -78,10 +78,11 @@
 Ambient Mode for the e-paper frame: the photo fills the panel, with a small plate in
 a corner or at the middle of the top or bottom edge (PRODUCT.md — "information is
 peripheral"; where is the frame root's data-position, from Settings → Frame or
-?position=): a compact date
-block joined to a flat --bg panel with the temperature, one sentence of weather and
-when the frame was drawn. Both halves are pure inks, not a gradient scrim or a tint: this mode is
-error-diffusion dithered for the photo, and tints streak under that (see HARDWARE.md).
+?position=): a compact date block joined to a flat --bg panel of two rows — the
+temperature beside one sentence of weather and when the frame was drawn, then any
+weather alert and the photo credit. Both halves are pure inks, not a gradient scrim or
+a tint: this mode is error-diffusion dithered for the photo, and tints streak under
+that (see HARDWARE.md).
 The date block takes the theme's --block ink unless the photo around the plate is
 close to that colour; then it switches to whichever of the theme's other pure inks
 stands out most there (pickBlockInk in lib/frame/ink.ts).
@@ -104,7 +105,11 @@ poster (FrameDatePoster) instead of the plate.
 {/if}
 
 {#if photo && card === 'caption' && caption}
-    <div class="plate absolute bg-(--bg) px-8 pt-5 pb-4">
+    <div
+        class="plate absolute bg-(--bg) px-8 pt-5 pb-4"
+        style:--side={PLATE_INSET.side}
+        style:--edge={PLATE_INSET.edge}
+    >
         <p class="type-label font-(family-name:--display-family) text-(--text-1) italic">{caption}</p>
     </div>
 {/if}
@@ -117,51 +122,70 @@ poster (FrameDatePoster) instead of the plate.
         bind:clientWidth={plateW}
         bind:clientHeight={plateH}
         class="plate absolute flex items-stretch bg-(--bg)"
+        style:--side={PLATE_INSET.side}
+        style:--edge={PLATE_INSET.edge}
         style:--block={block?.ink}
         style:--on-block={block?.on}
     >
         <FrameDateBlock {now} compact />
-        <div class="px-8 pt-5 pb-4">
-            {#if weatherStore.current}
-                <p class="type-title leading-none font-semibold">
-                    {Math.round(weatherStore.current.temperature)}°
-                </p>
-                <p class="type-label mt-3 font-(family-name:--display-family) text-(--text-2) italic">
-                    {weatherSentence(weatherStore.current, today)}
-                </p>
-            {/if}
-            <FrameAlert class="type-label mt-3" />
+        <!-- Two rows, so the plate is usually no taller than the date block: the weather and
+             the alert on the left, the render stamp and the photo credit right-aligned beside
+             them. The credit takes the width it needs (never truncated — Unsplash requires it)
+             and wraps only once the plate reaches its max-width. -->
+        <div class="grid grid-cols-[auto_auto] content-center items-baseline gap-x-10 gap-y-2 px-7 pt-4 pb-3">
+            <div class="flex items-baseline gap-4">
+                {#if weatherStore.current}
+                    <p class="type-title shrink-0 leading-none font-semibold">
+                        {Math.round(weatherStore.current.temperature)}°
+                    </p>
+                    <!-- Capped so a long sentence wraps rather than widening the plate -->
+                    <p
+                        class="type-label max-w-[22em] font-(family-name:--display-family) leading-tight text-(--text-2) italic"
+                    >
+                        {weatherSentence(weatherStore.current, today, { withNow: false })}
+                    </p>
+                {/if}
+            </div>
+            <p class="type-caption text-right leading-tight whitespace-nowrap text-(--text-2)">Updated {updated}</p>
+            <FrameAlert class="type-label col-start-1 leading-tight" />
             <!-- Unsplash's API guidelines require crediting the photographer wherever the photo is shown -->
             {#if photo?.source === 'unsplash' && photo.photographer_name}
-                <p class="type-caption mt-1 text-(--text-2)">Photo: {photo.photographer_name} / Unsplash</p>
+                <p class="type-caption col-start-2 text-right leading-tight text-(--text-2)">
+                    Photo: {photo.photographer_name} / Unsplash
+                </p>
             {:else if photo?.source === 'local' && photo.description}
                 <!-- Your own photo: its caption, if you gave it one -->
-                <p class="type-caption mt-1 text-(--text-2)">{photo.description}</p>
+                <p class="type-caption col-start-2 text-right leading-tight text-(--text-2)">
+                    {photo.description}
+                </p>
             {/if}
-            <p class="type-caption mt-1 text-(--text-2)">Updated {updated}</p>
         </div>
     </div>
 {/if}
 
 <style>
-    /* Inset 64px (times the frame's scale) from the chosen edge(s), or centred along the top/bottom edge for the
-       middle positions. Keyed off the frame root's data-position (not a
-       prop) so the Settings preview can move the card in place without reloading. */
+    /* Inset 64px (times the frame's scale) from the sides, in line with Daily's margins, and
+       40px from the top or bottom edge, so it reads as a label against the mat rather than
+       floating in the photo; centred along that edge for the middle positions. Keyed off the
+       frame root's data-position (not a prop) so the Settings preview can move the card in
+       place without reloading. --side/--edge come from PLATE_INSET in lib/frame/ink.ts, which
+       plateRect also uses, so the photo sampling can't drift from the CSS. */
     .plate {
-        --inset: calc(64px * var(--frame-scale, 1));
-        bottom: var(--inset);
-        left: var(--inset);
+        --inset-side: calc(var(--side) * 1px * var(--frame-scale, 1));
+        --inset-edge: calc(var(--edge) * 1px * var(--frame-scale, 1));
+        bottom: var(--inset-edge);
+        left: var(--inset-side);
         /* Size to the content, the same at every position — a middle card would
            otherwise only get the half of the frame right of left: 50% and wrap taller. */
         width: max-content;
-        max-width: calc(100% - 2 * var(--inset));
+        max-width: calc(100% - 2 * var(--inset-side));
     }
     :global(.frame[data-position^='top']) .plate {
-        top: var(--inset);
+        top: var(--inset-edge);
         bottom: auto;
     }
     :global(.frame[data-position$='right']) .plate {
-        right: var(--inset);
+        right: var(--inset-side);
         left: auto;
     }
     :global(.frame[data-position$='middle']) .plate {
