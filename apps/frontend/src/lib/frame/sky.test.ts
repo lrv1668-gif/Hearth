@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { CurrentWeather, ForecastDay } from '#lib/api.ts';
+import type { CurrentWeather, ForecastDay, HourlyWeather } from '#lib/api.ts';
 import {
     rainChance,
     durationLabel,
     editionLabel,
     forecastBars,
+    lowAhead,
     nearestHour,
     nextSunrise,
     sunProgress,
@@ -102,6 +103,34 @@ describe('weatherSentence', () => {
     it('stops after the current reading without a forecast', () => {
         expect(weatherSentence(current, null)).toBe('Partly cloudy, 58° now.');
     });
+
+    describe('with the hours ahead', () => {
+        const hour = (time: string, temperature: number): HourlyWeather => ({
+            time,
+            temperature,
+            weather_code: 2,
+            precipitation_chance: null,
+            precipitation: null,
+            snowfall: null,
+            is_day: true,
+        });
+        const tomorrow = forecast({ date: '2026-10-20', temp_min: 41 });
+        const at = new Date('2026-10-19T16:18');
+
+        it("rises to the warmest hour still ahead today, not the day's high", () => {
+            const hourly = [hour('2026-10-19T16:00', 59), hour('2026-10-19T17:00', 61), hour('2026-10-19T18:00', 60)];
+            expect(weatherSentence(current, forecast({}), tomorrow, { hourly, at })).toBe(
+                'Partly cloudy, 58° now and rising to 61°.'
+            );
+        });
+
+        it('falls to tonight once the high has passed, ignoring the hour under way', () => {
+            const hourly = [hour('2026-10-19T16:00', 59), hour('2026-10-19T17:00', 56), hour('2026-10-20T01:00', 44)];
+            expect(weatherSentence(current, forecast({}), tomorrow, { hourly, at })).toBe(
+                'Partly cloudy, 58° now, falling to 41° tonight.'
+            );
+        });
+    });
 });
 
 describe('nextSunrise', () => {
@@ -167,5 +196,18 @@ describe('rainChance', () => {
     it('leaves out an unlikely or missing chance', () => {
         expect(rainChance(forecast({ precipitation_chance: 29 }))).toBeNull();
         expect(rainChance(forecast({ precipitation_chance: null }))).toBeNull();
+    });
+});
+
+describe('lowAhead', () => {
+    const tomorrow = forecast({ date: '2026-10-20', temp_min: 41 });
+
+    it("is today's minimum before sunrise", () => {
+        expect(lowAhead(forecast({}), tomorrow, new Date('2026-10-19T05:00'))).toBe(47);
+    });
+
+    it("is tonight's — tomorrow's minimum — after sunrise", () => {
+        expect(lowAhead(forecast({}), tomorrow, now)).toBe(41);
+        expect(lowAhead(forecast({}), null, now)).toBeNull();
     });
 });

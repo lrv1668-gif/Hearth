@@ -33,7 +33,7 @@ wall for hours, rather than an error message.
     </div>
     {#if weather && weatherStore.current}
         <p class="type-subtitle font-(family-name:--display-family) text-(--text-2) italic">
-            {weatherSentence(weatherStore.current, today, tomorrow)}
+            {weatherSentence(weatherStore.current, today, tomorrow, { hourly: weatherStore.hourly, at: now })}
         </p>
     {/if}
     {#if note}

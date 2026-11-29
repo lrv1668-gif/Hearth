@@ -68,7 +68,8 @@ stays true between the frame's scheduled refreshes.
                 <p class="type-label truncate text-(--text-2)">Played {playedLabel(track.played_at, now)}</p>
             {/if}
             {#if topArtist}
-                <p class="type-label truncate text-(--text-2) {track ? 'mt-auto' : ''}">
+                <!-- Wraps to a second line rather than cutting the name off mid-word -->
+                <p class="type-label line-clamp-2 text-(--text-2) {track ? 'mt-auto' : ''}">
                     This month · <span class="font-semibold text-(--text-1)">{topArtist}</span>
                 </p>
             {/if}

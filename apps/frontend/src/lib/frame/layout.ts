@@ -36,13 +36,33 @@ const FIXED_LINES: Partial<Record<FrameWidgetId, number>> = {
     'on-this-day': 6.2,
 };
 
-/** Content lines (excluding its heading) each widget in a column gets. */
-export function allocateLines(column: readonly FrameWidgetId[], totalLines: number): Map<FrameWidgetId, number> {
-    const flexible = column.filter((id) => FIXED_LINES[id] === undefined);
+// An empty widget shows one line of FrameEmpty; the rest of its share goes to the others.
+const EMPTY_LINES = 1.2;
+
+/** Content lines (excluding its heading) each widget in a column gets. The `empty` ones
+ *  (nothing to list today) take a single line, so their room goes to the widgets that
+ *  have something to show rather than standing blank. */
+export function allocateLines(
+    column: readonly FrameWidgetId[],
+    totalLines: number,
+    empty: ReadonlySet<FrameWidgetId> = new Set()
+): Map<FrameWidgetId, number> {
+    const fixedOf = (id: FrameWidgetId) => (empty.has(id) ? EMPTY_LINES : FIXED_LINES[id]);
+    const flexible = column.filter((id) => fixedOf(id) === undefined);
     const overhead = column.length * HEADING_LINES + Math.max(0, column.length - 1) * GAP_LINES;
-    const fixed = column.reduce((sum, id) => sum + (FIXED_LINES[id] ?? 0), 0);
+    const fixed = column.reduce((sum, id) => sum + (fixedOf(id) ?? 0), 0);
     const share = flexible.length ? Math.max(0, totalLines - overhead - fixed) / flexible.length : 0;
-    return new Map(column.map((id) => [id, FIXED_LINES[id] ?? share]));
+    return new Map(column.map((id) => [id, fixedOf(id) ?? share]));
+}
+
+/** Below this many lines a list widget would show its kicker over nothing (the section
+ *  clips it), so a column too full for it leaves it out instead. */
+const MIN_FLEXIBLE_LINES = 2;
+
+/** Whether a widget given `lines` by allocateLines has room to show anything. Fixed-height
+ *  and `empty` widgets always do: allocateLines gives them their whole height first. */
+export function hasRoom(id: FrameWidgetId, lines: number, empty: ReadonlySet<FrameWidgetId> = new Set()): boolean {
+    return FIXED_LINES[id] !== undefined || empty.has(id) || lines >= MIN_FLEXIBLE_LINES;
 }
 
 /** Content lines a template slot of `totalLines` gives its one widget — all of it but

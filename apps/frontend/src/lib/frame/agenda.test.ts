@@ -9,6 +9,7 @@ import {
     relativeDayLabel,
     todayTasks,
     upcomingCountdowns,
+    followingCountdown,
     weekAhead,
 } from './agenda.ts';
 
@@ -209,5 +210,23 @@ describe('heroCountdown', () => {
 
     it('is null with no countdowns ahead', () => {
         expect(heroCountdown([], now, null)).toBeNull();
+    });
+});
+
+describe('followingCountdown', () => {
+    const tasks = [
+        task({ id: 1, is_countdown: true, due_date: '2026-10-31' }),
+        task({ id: 2, is_countdown: true, due_date: '2026-10-22' }),
+        task({ id: 3, is_countdown: true, due_date: '2026-11-05' }),
+    ];
+    const hero = (id: number) => heroCountdown(tasks, now, id)!;
+
+    it('is the soonest countdown further off than the hero', () => {
+        expect(followingCountdown(tasks, now, hero(2))?.task.id).toBe(1);
+        expect(followingCountdown(tasks, now, hero(1))?.task.id).toBe(3);
+    });
+
+    it('is null after the last one, even with sooner ones', () => {
+        expect(followingCountdown(tasks, now, hero(3))).toBeNull();
     });
 });

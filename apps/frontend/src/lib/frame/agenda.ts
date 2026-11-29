@@ -179,6 +179,14 @@ export function heroCountdown(tasks: Task[], now: Date, id: number | null): Coun
     return upcoming.find((c) => c.task.id === id) ?? upcoming[0] ?? null;
 }
 
+/** The countdown after `hero` — the soonest still further off — for Countdown mode's
+ *  "Then" line, or null when `hero` is the last. */
+export function followingCountdown(tasks: Task[], now: Date, hero: Countdown): Countdown | null {
+    return (
+        upcomingCountdowns(tasks, now, Infinity).find((c) => c.task.id !== hero.task.id && c.days > hero.days) ?? null
+    );
+}
+
 /** Pending countdowns from today on, soonest first. */
 export function upcomingCountdowns(tasks: Task[], now: Date, limit: number): Countdown[] {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
