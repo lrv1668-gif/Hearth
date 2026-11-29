@@ -7,8 +7,11 @@ import type { AmbientPosition } from '#lib/api.ts';
    frame samples the photo just outside the plate and picks, from the theme's own
    inks, the one farthest from those colours (in OKLab, so "far" means far to the eye). */
 
-/** Where the plate sits inside an Ambient frame: mirrors FrameAmbient's .plate CSS. */
-export const PLATE_INSET = 64;
+/** Where the plate sits inside an Ambient frame, in px before the frame's scale — FrameAmbient
+ *  sets its .plate CSS from these, so the sampling and the layout share one source:
+ *  64px from the sides, in line with Daily's margins, and 40px from the top or bottom
+ *  edge, so it reads as a label against the mat rather than floating in the photo. */
+export const PLATE_INSET = { side: 64, edge: 40 } as const;
 
 export interface Rect {
     x: number;
@@ -25,9 +28,10 @@ export function plateRect(
     scale = 1
 ): Rect {
     const [row, col] = position.split('-');
-    const inset = PLATE_INSET * scale;
-    const x = col === 'left' ? inset : col === 'right' ? frame.w - inset - plate.w : (frame.w - plate.w) / 2;
-    const y = row === 'top' ? inset : frame.h - inset - plate.h;
+    const side = PLATE_INSET.side * scale;
+    const edge = PLATE_INSET.edge * scale;
+    const x = col === 'left' ? side : col === 'right' ? frame.w - side - plate.w : (frame.w - plate.w) / 2;
+    const y = row === 'top' ? edge : frame.h - edge - plate.h;
     return { x, y, w: plate.w, h: plate.h };
 }
 

@@ -87,6 +87,15 @@ describe('weatherSentence', () => {
     it('stops after the current reading without a forecast', () => {
         expect(weatherSentence(current, null)).toBe('Partly cloudy, 58° now.');
     });
+
+    it('leaves out the current temperature when asked', () => {
+        const short = { withNow: false };
+        expect(weatherSentence(current, forecast({}), short)).toBe('Partly cloudy, rising to 63°.');
+        expect(weatherSentence({ ...current, temperature: 63 }, forecast({}), short)).toBe(
+            'Partly cloudy, falling to 47° tonight.'
+        );
+        expect(weatherSentence(current, null, short)).toBe('Partly cloudy.');
+    });
 });
 
 describe('nextSunrise', () => {

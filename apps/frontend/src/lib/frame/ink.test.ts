@@ -6,18 +6,18 @@ describe('plateRect', () => {
     const frame = { w: 1600, h: 1200 };
 
     it.each([
-        ['top-left', 64, 64],
-        ['top-middle', 600, 64],
-        ['top-right', 1136, 64],
-        ['bottom-left', 64, 936],
-        ['bottom-middle', 600, 936],
-        ['bottom-right', 1136, 936],
+        ['top-left', 64, 40],
+        ['top-middle', 600, 40],
+        ['top-right', 1136, 40],
+        ['bottom-left', 64, 960],
+        ['bottom-middle', 600, 960],
+        ['bottom-right', 1136, 960],
     ] as const)('%s', (position, x, y) => {
         expect(plateRect(position, plate, frame)).toEqual({ x, y, w: 400, h: 200 });
     });
 
     it('scales the inset with the frame', () => {
-        expect(plateRect('top-left', plate, { w: 800, h: 600 }, 0.5)).toEqual({ x: 32, y: 32, w: 400, h: 200 });
+        expect(plateRect('top-left', plate, { w: 800, h: 600 }, 0.5)).toEqual({ x: 32, y: 20, w: 400, h: 200 });
     });
 });
 
