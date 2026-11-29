@@ -96,6 +96,7 @@ describe('weatherSentence', () => {
         expect(weatherSentence({ ...current, temperature: 63 }, forecast({}), tomorrow, { withNow: false })).toBe(
             'Partly cloudy, falling to 41° tonight.'
         );
+        expect(weatherSentence(current, null, null, { withNow: false })).toBe('Partly cloudy.');
     });
 
     it('stops after the current reading without a forecast', () => {
