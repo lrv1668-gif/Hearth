@@ -53,14 +53,21 @@ export function updatedTime(now: Date): string {
 }
 
 /** The masthead's one sentence of weather: "Partly cloudy, 58° now and rising to 63°."
- *  Once the day's high is (about) reached it looks ahead to the low instead. */
-export function weatherSentence(current: CurrentWeather, today: ForecastDay | null): string {
+ *  Once the day's high is (about) reached it looks ahead to the low instead. `withNow: false`
+ *  leaves out the current temperature ("Partly cloudy, rising to 63°.") for a layout that
+ *  already shows it large beside the sentence. */
+export function weatherSentence(
+    current: CurrentWeather,
+    today: ForecastDay | null,
+    { withNow = true }: { withNow?: boolean } = {}
+): string {
     const now = Math.round(current.temperature);
-    const lead = `${current.description}, ${now}° now`;
+    const lead = withNow ? `${current.description}, ${now}° now` : current.description;
     if (!today) return `${lead}.`;
     const high = Math.round(today.temp_max);
     const low = Math.round(today.temp_min);
-    return high > now ? `${lead} and rising to ${high}°.` : `${lead}, falling to ${low}° tonight.`;
+    if (high > now) return withNow ? `${lead} and rising to ${high}°.` : `${lead}, rising to ${high}°.`;
+    return `${lead}, falling to ${low}° tonight.`;
 }
 
 /** The next sunrise after `now` in the forecast (Open-Meteo's local ISO times), or null. */
