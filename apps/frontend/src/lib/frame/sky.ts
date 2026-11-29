@@ -1,6 +1,6 @@
 // Daily's masthead and forecast band: the edition line, the sun's path, the
 // weather sentence and the forecast's range bars.
-import type { CurrentWeather, ForecastDay } from '#lib/api.ts';
+import type { CurrentWeather, ForecastDay, HourlyWeather } from '#lib/api.ts';
 
 /* ── Almanac edition ──────────────────────────────────────────────────────────
    Small derivations for the Daily masthead, sun path, stamps and forecast strip. */
@@ -52,24 +52,42 @@ export function updatedTime(now: Date): string {
     return now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/** One sentence of weather: "Partly cloudy, 58° now and rising to 63°." Once the day's
- *  high is (about) reached it looks ahead to tonight's low instead — tomorrow's minimum,
- *  which falls around dawn (today's has already passed), the same low the Weather
- *  service's frost alert quotes. `withNow: false` drops "58° now" where the temperature
- *  is already shown beside the sentence. */
+/** One sentence of weather: "Partly cloudy, 58° now and rising to 63°." While an hour
+ *  still ahead today is warmer than now it looks ahead to that peak — from `hourly` when
+ *  given (with `at`, the time now), so an afternoon past the day's high doesn't promise
+ *  one; without it, to the day's high. Otherwise it looks ahead to tonight's low (lowAhead), the same low the
+ *  Weather service's frost alert quotes. `withNow: false` drops "58° now" where the
+ *  temperature is already shown beside the sentence. */
 export function weatherSentence(
     current: CurrentWeather,
     today: ForecastDay | null,
     tomorrow: ForecastDay | null = null,
-    { withNow = true }: { withNow?: boolean } = {}
+    { withNow = true, hourly, at = new Date() }: { withNow?: boolean; hourly?: HourlyWeather[]; at?: Date } = {}
 ): string {
     const now = Math.round(current.temperature);
     const lead = withNow ? `${current.description}, ${now}° now` : current.description;
     if (!today) return `${lead}.`;
-    const high = Math.round(today.temp_max);
-    if (high > now) return `${lead}${withNow ? ' and' : ','} rising to ${high}°.`;
+    const peak = hourly?.length ? peakAhead(hourly, today, at) : Math.round(today.temp_max);
+    if (peak !== null && peak > now) return `${lead}${withNow ? ' and' : ','} rising to ${peak}°.`;
     if (!tomorrow) return `${lead}.`;
     return `${lead}, falling to ${Math.round(tomorrow.temp_min)}° tonight.`;
+}
+
+/** The warmest of today's hours that start after `at`, rounded, or null once none are left.
+ *  The hour under way is left out: its forecast differs from the reading now by a degree
+ *  or so, which would read as "rising to 48°" from 47° on a cooling evening. */
+function peakAhead(hourly: HourlyWeather[], today: ForecastDay, at: Date): number | null {
+    const temps = hourly
+        .filter((h) => h.time.startsWith(today.date) && new Date(h.time) > at)
+        .map((h) => h.temperature);
+    return temps.length ? Math.round(Math.max(...temps)) : null;
+}
+
+/** The low still ahead: today's minimum, which falls around dawn, until sunrise; after it,
+ *  tonight's — tomorrow's minimum, as the frost alert quotes. Null when that day is missing. */
+export function lowAhead(today: ForecastDay, tomorrow: ForecastDay | null, now: Date): number | null {
+    if (now < new Date(today.sunrise)) return Math.round(today.temp_min);
+    return tomorrow ? Math.round(tomorrow.temp_min) : null;
 }
 
 /** The next sunrise after `now` in the forecast (Open-Meteo's local ISO times), or null. */

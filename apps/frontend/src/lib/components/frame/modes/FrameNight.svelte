@@ -29,9 +29,10 @@
 {/snippet}
 
 {#snippet neighbour(m: ReturnType<typeof calcMoonPhase>, when: string)}
-    <figure class="flex flex-col items-center gap-5">
+    <!-- Only the disc takes up room, so the row centres it on the big moon; the caption hangs below. -->
+    <figure class="relative">
         {@render disc(m.phase, `${when}: ${m.name}`, 'side')}
-        <figcaption>
+        <figcaption class="absolute top-full left-1/2 mt-5 -translate-x-1/2 whitespace-nowrap">
             <span class="type-label block font-semibold">{when}</span>
             <span class="type-label block text-(--text-2)">{m.illumination}%</span>
         </figcaption>

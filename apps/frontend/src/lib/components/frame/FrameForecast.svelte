@@ -8,17 +8,22 @@
 
     // Weather mode reuses the band: `count` days, its own alerts above (`alert` off), and
     // in portrait one day per row (`rows`), where seven columns would be too narrow.
+    // `inlineChance`: the columns are wide enough (Daily in landscape) for a rain chance to
+    // sit at the end of its weekday row instead of on a line of its own.
     let {
         now,
         count = 5,
         alert = true,
         rows = false,
-    }: { now: Date; count?: number; alert?: boolean; rows?: boolean } = $props();
+        inlineChance = false,
+    }: { now: Date; count?: number; alert?: boolean; rows?: boolean; inlineChance?: boolean } = $props();
 
     const days = $derived(weatherStore.forecast.slice(0, count));
     const bars = $derived(forecastBars(days));
     const todayKey = $derived(localDateKey(now));
     const chances = $derived(days.map(rainChance));
+    const hasChance = (i: number) => chances[i] !== null || !!days[i].expected;
+    const chanceRow = $derived(!inlineChance && days.some((_, i) => hasChance(i)));
 </script>
 
 <!--
@@ -28,8 +33,9 @@ pressing alert (FrameAlert), if there is one, leads it: that's where wind, UV an
 quality show, only on the days they're worth a line. Each day is a weekday and icon
 over a solid low–high bar on a hatched track; every bar shares one temperature scale,
 so a day's spread reads against the week. Today is marked with an --accent dot. A day
-likely to see rain or snow adds its chance at the end of the weekday row, or on a line
-under it where the column is too narrow.
+likely to see rain or snow adds its chance — on its own line under the weekday in narrow
+columns, the same line for every day; at the end of the weekday row in wide ones
+(`inlineChance`) and in portrait's rows.
 -->
 {#snippet weekday(day: (typeof days)[number])}
     <span class="type-label inline-flex items-center gap-2 leading-none font-semibold tracking-[0.16em] uppercase">
@@ -77,20 +83,25 @@ under it where the column is too narrow.
                 {/each}
             </div>
         {:else if days.length > 0}
-            <!-- Each day spans two rows of a shared subgrid, so when a narrow column (portrait,
-                 a large text size) wraps its rain chance onto a line of its own, every
-                 day's bar still sits on the same line. -->
+            <!-- Each day spans the rows of a shared subgrid — weekday, then (in narrow columns)
+                 the rain chances' line when any day has one, then the bar — so every day's
+                 chance and bar sit on the same line. -->
             <div class="grid gap-x-10 gap-y-4" style="grid-template-columns: repeat({days.length}, minmax(0, 1fr))">
                 {#each days as day, i (day.date)}
                     {@const Icon = weatherIcon(day.weather_code)}
-                    <div class="row-span-2 grid min-w-0 grid-rows-subgrid">
-                        <div class="flex flex-wrap content-start items-center gap-x-4 gap-y-3">
+                    <div class="grid min-w-0 grid-rows-subgrid {chanceRow ? 'row-span-3' : 'row-span-2'}">
+                        <div class="flex items-center gap-4">
                             {@render weekday(day)}
                             <Icon class="icon-md shrink-0 text-(--text-2)" />
-                            {#if chances[i] !== null || day.expected}
+                            {#if inlineChance && hasChance(i)}
                                 <span class="ml-auto">{@render chance(chances[i], day.expected)}</span>
                             {/if}
                         </div>
+                        {#if chanceRow}
+                            <div>
+                                {#if hasChance(i)}{@render chance(chances[i], day.expected)}{/if}
+                            </div>
+                        {/if}
                         <div class="type-label grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
                             {@render range(day, bars[i])}
                         </div>

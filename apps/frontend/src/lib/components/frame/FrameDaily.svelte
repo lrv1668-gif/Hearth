@@ -1,7 +1,7 @@
 <script lang="ts">
     import { frameWidgets, type FrameLayout, type FrameWidgetId } from '#lib/constants/frameWidgets.ts';
     import { frameTemplate, type FrameSize, type FrameTemplateId } from '#lib/constants/frameTemplates.ts';
-    import { allocateLines, COLUMN_LINES, slotLines } from '#lib/frame/layout.ts';
+    import { allocateLines, COLUMN_LINES, hasRoom, slotLines } from '#lib/frame/layout.ts';
     import FrameEditionLine from './FrameEditionLine.svelte';
     import FrameDateBlock from './FrameDateBlock.svelte';
     import FrameSunPath from './FrameSunPath.svelte';
@@ -28,6 +28,9 @@
     import { almanacStore } from '#lib/stores/AlmanacStore.svelte.ts';
     import { dailyQuoteStore } from '#lib/stores/DailyQuoteStore.svelte.ts';
     import { birdsStore } from '#lib/stores/BirdsStore.svelte.ts';
+    import { taskStore } from '#lib/stores/TaskStore.svelte.ts';
+    import { calendarStore } from '#lib/stores/CalendarStore.svelte.ts';
+    import { nextEvents, todayTasks, upcomingCountdowns } from '#lib/frame/agenda.ts';
 
     interface Props {
         now: Date;
@@ -66,7 +69,15 @@
     let middleHeight = $state(0);
     let lineHeight = $state(0);
     const totalLines = $derived(middleHeight && lineHeight ? middleHeight / lineHeight : COLUMN_LINES[orientation]);
-    const lines = $derived(new Map(columns.flatMap((c) => [...allocateLines(c, totalLines)])));
+    // The list widgets with nothing to show today shrink to their one line (allocateLines).
+    const empty = $derived(
+        new Set<FrameWidgetId>([
+            ...(todayTasks(taskStore.tasks, now).length === 0 ? (['today'] as const) : []),
+            ...(nextEvents(calendarStore.items, now, 1).length === 0 ? (['coming-up'] as const) : []),
+            ...(upcomingCountdowns(taskStore.tasks, now, 1).length === 0 ? (['countdowns'] as const) : []),
+        ])
+    );
+    const lines = $derived(new Map(columns.flatMap((c) => [...allocateLines(c, totalLines, empty)])));
 
     const weekday = $derived(now.toLocaleDateString('en-US', { weekday: 'long' }));
 
@@ -193,7 +204,8 @@ panels, which would dither into speckle; large shapes use the pure --block ink.
             <p bind:clientHeight={lineHeight} class="type-body invisible absolute" aria-hidden="true">X</p>
             {#each columns as column, c (c)}
                 <div class="flex min-w-0 flex-col gap-10">
-                    {#each column as id (id)}
+                    <!-- A widget the column has no room left for is left out, not shown as a bare kicker -->
+                    {#each column.filter((id) => hasRoom(id, lines.get(id) ?? 0, empty)) as id (id)}
                         {@render widget(id, lines.get(id) ?? 0)}
                     {/each}
                 </div>
@@ -223,5 +235,5 @@ panels, which would dither into speckle; large shapes use the pure --block ink.
         </div>
     {/if}
 
-    <FrameForecast {now} />
+    <FrameForecast {now} inlineChance={orientation === 'landscape'} />
 </div>

@@ -144,7 +144,11 @@ poster (FrameDatePoster) instead of the plate.
                     <p
                         class="type-label max-w-[22em] font-(family-name:--display-family) leading-tight text-(--text-2) italic"
                     >
-                        {weatherSentence(weatherStore.current, today, tomorrow, { withNow: false })}
+                        {weatherSentence(weatherStore.current, today, tomorrow, {
+                            withNow: false,
+                            hourly: weatherStore.hourly,
+                            at: now,
+                        })}
                     </p>
                 {/if}
             </div>

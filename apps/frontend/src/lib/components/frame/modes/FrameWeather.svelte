@@ -13,6 +13,7 @@
         weatherTiles,
         type WeatherTileId,
     } from '#lib/frame/weather.ts';
+    import { lowAhead } from '#lib/frame/sky.ts';
     import { localDateKey } from '#lib/utils.ts';
     import FrameEmpty from '../FrameEmpty.svelte';
     import FrameForecast from '../FrameForecast.svelte';
@@ -21,12 +22,19 @@
 
     const density = $derived(weatherDensity(textSize, portrait));
     const current = $derived(weatherStore.current);
-    const today = $derived(weatherStore.forecast.find((d) => d.date === localDateKey(now)) ?? null);
+    const todayIndex = $derived(weatherStore.forecast.findIndex((d) => d.date === localDateKey(now)));
+    const today = $derived(weatherStore.forecast[todayIndex] ?? null);
+    const tomorrow = $derived(todayIndex < 0 ? null : (weatherStore.forecast[todayIndex + 1] ?? null));
     const alerts = $derived(weatherStore.alerts.slice(0, density.alerts));
     const tiles = $derived(current ? weatherTiles(current, today).filter((t) => density.sun || t.id !== 'sun') : []);
     const feels = $derived(current ? feelsLike(current) : null);
 
-    const hours = $derived(upcomingHours(weatherStore.hourly, now, density.hours));
+    // The strip starts at the reading now, so its "Now" agrees with the big temperature.
+    const hours = $derived(
+        upcomingHours(weatherStore.hourly, now, density.hours).map((h, i) =>
+            i === 0 && current ? { ...h, temperature: current.temperature } : h
+        )
+    );
     const points = $derived(stripPoints(hours));
     const labels = $derived(stripLabels(hours, density.step));
     // The line keeps clear of its box's edges so the stroke and dots aren't clipped.
@@ -38,7 +46,9 @@
     // Two short lines — the day's range, then how it feels — so neither breaks mid-phrase.
     const summary = $derived.by(() => {
         if (!current) return [];
-        const range = today ? [`High ${Math.round(today.temp_max)}°`, `Low ${Math.round(today.temp_min)}°`] : [];
+        // The low still ahead — tonight's after sunrise — so it agrees with the frost alert.
+        const low = today ? lowAhead(today, tomorrow, now) : null;
+        const range = today ? [`High ${Math.round(today.temp_max)}°`, ...(low !== null ? [`Low ${low}°`] : [])] : [];
         const feel = [
             feels !== null ? `Feels like ${feels}°` : null,
             current.humidity !== null && current.humidity !== undefined ? `${current.humidity}% humidity` : null,
@@ -50,7 +60,8 @@
 <!--
 @component
 Weather mode for the e-paper frame: Daily's weather in full. Alerts lead (two at most),
-then today — a large icon and temperature with the high, low, feels-like and humidity —
+then today — a large icon and temperature with the high, the low still ahead, feels-like
+and humidity —
 beside up to four reading tiles (the day's UV peak, air quality, wind, sunrise to
 sunset), the next hours as a temperature line with rain chances, and the week as
 Daily's forecast band. Pressure, visibility and the like are left out to keep it calm;
