@@ -28,6 +28,8 @@ export interface CurrentWeather {
     /** The forecast's rain amounts ("in" or "mm") and snow depths ("in" or "cm"). */
     precipitation_unit: 'in' | 'mm';
     snowfall_unit: 'in' | 'cm';
+    /** Whether the sun is up; null when Open-Meteo has none. */
+    is_day: boolean | null;
 }
 
 /** One hour of the next 24, from the current hour. */
@@ -42,6 +44,8 @@ export interface HourlyWeather {
     /** The hour's expected rain and melted snow, and snow depth, in the current conditions' units. */
     precipitation: number | null;
     snowfall: number | null;
+    /** Whether the sun is up that hour; null when Open-Meteo has none. */
+    is_day: boolean | null;
 }
 
 export interface ForecastDay {

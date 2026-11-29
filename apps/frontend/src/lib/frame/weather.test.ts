@@ -28,6 +28,7 @@ const current: CurrentWeather = {
     wind_compass: 'NW',
     precipitation_unit: 'in',
     snowfall_unit: 'in',
+    is_day: true,
 };
 
 const today: ForecastDay = {
@@ -56,6 +57,7 @@ function hours(count: number, from = 12, chance: (i: number) => number | null = 
         precipitation_chance: chance(i),
         precipitation: null,
         snowfall: null,
+        is_day: true,
     }));
 }
 
@@ -143,7 +145,7 @@ describe('weatherTiles', () => {
             { id: 'uv', label: 'UV today', value: '6', detail: 'High' },
             { id: 'air', label: 'Air quality', value: '42', detail: 'Good' },
             { id: 'wind', label: 'Wind', value: '7 mph', detail: 'From the NW' },
-            { id: 'sun', label: 'Sun', value: '7:21 – 6:24', detail: '11 h 03 m of daylight' },
+            { id: 'sun', label: 'Sun', value: '7:21 – 6:24', detail: '11h 03m of daylight' },
         ]);
     });
 

@@ -144,7 +144,7 @@
                     {today}
                 </p>
                 {#if weatherStore.current}
-                    {@const WeatherIcon = weatherIcon(weatherStore.current.weather_code)}
+                    {@const WeatherIcon = weatherIcon(weatherStore.current.weather_code, weatherStore.current.is_day)}
                     <p class="type-body flex min-w-0 items-center gap-1.5 text-(--text-2)">
                         <WeatherIcon class="icon-sm shrink-0 self-center" aria-hidden="true" />
                         <span class="font-semibold text-(--text-1)">

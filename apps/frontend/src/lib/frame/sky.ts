@@ -39,10 +39,10 @@ export function editionLabel(sunrise: Date | null, sunset: Date | null, now: Dat
     return at > sunset ? 'Evening' : 'Early';
 }
 
-/** "11 h 03 m" between two times. */
+/** "11h 03m" between two times — the one daylight format the frame and dashboard share. */
 export function durationLabel(from: Date, to: Date): string {
     const minutes = Math.max(0, Math.round((to.getTime() - from.getTime()) / 60_000));
-    return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} m`;
+    return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 
 /** When a photo frame was drawn, "7:05 AM" — never a clock, which would be wrong in between.
@@ -52,15 +52,24 @@ export function updatedTime(now: Date): string {
     return now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/** The masthead's one sentence of weather: "Partly cloudy, 58° now and rising to 63°."
- *  Once the day's high is (about) reached it looks ahead to the low instead. */
-export function weatherSentence(current: CurrentWeather, today: ForecastDay | null): string {
+/** One sentence of weather: "Partly cloudy, 58° now and rising to 63°." Once the day's
+ *  high is (about) reached it looks ahead to tonight's low instead — tomorrow's minimum,
+ *  which falls around dawn (today's has already passed), the same low the Weather
+ *  service's frost alert quotes. `withNow: false` drops "58° now" where the temperature
+ *  is already shown beside the sentence. */
+export function weatherSentence(
+    current: CurrentWeather,
+    today: ForecastDay | null,
+    tomorrow: ForecastDay | null = null,
+    { withNow = true }: { withNow?: boolean } = {}
+): string {
     const now = Math.round(current.temperature);
-    const lead = `${current.description}, ${now}° now`;
+    const lead = withNow ? `${current.description}, ${now}° now` : current.description;
     if (!today) return `${lead}.`;
     const high = Math.round(today.temp_max);
-    const low = Math.round(today.temp_min);
-    return high > now ? `${lead} and rising to ${high}°.` : `${lead}, falling to ${low}° tonight.`;
+    if (high > now) return `${lead}${withNow ? ' and' : ','} rising to ${high}°.`;
+    if (!tomorrow) return `${lead}.`;
+    return `${lead}, falling to ${Math.round(tomorrow.temp_min)}° tonight.`;
 }
 
 /** The next sunrise after `now` in the forecast (Open-Meteo's local ISO times), or null. */

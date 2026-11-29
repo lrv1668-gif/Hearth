@@ -4,7 +4,7 @@
     import { taskStore } from '#lib/stores/TaskStore.svelte.ts';
     import { calendarStore } from '#lib/stores/CalendarStore.svelte.ts';
     import { eventDateKey, localDateKey } from '#lib/utils.ts';
-    import { nearestHour } from '#lib/frame/sky.ts';
+    import { durationLabel, nearestHour } from '#lib/frame/sky.ts';
     import Skeleton from '#lib/components/Skeleton.svelte';
 
     /** `hourly`: the e-paper frame's copy — the "now" dot (and which marks have passed)
@@ -63,11 +63,7 @@
         return [...eventMarks, ...taskMarks].sort((a, b) => a.at.getTime() - b.at.getTime());
     });
 
-    const daylightLabel = $derived.by(() => {
-        if (!sunrise || !sunset) return '';
-        const minutes = Math.round((sunset.getTime() - sunrise.getTime()) / 60_000);
-        return `${Math.floor(minutes / 60)}h ${minutes % 60}m of daylight`;
-    });
+    const daylightLabel = $derived(sunrise && sunset ? `${durationLabel(sunrise, sunset)} of daylight` : '');
 
     function clock(d: Date): string {
         return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
