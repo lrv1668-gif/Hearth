@@ -76,7 +76,7 @@ Saved with the rest of the frame settings.
 
     <SettingsGroup
         title="Note"
-        description="House rules, a welcome, a reminder. Each line stays its own line, and a blank line adds space. The text sizes itself to fill the frame."
+        description="House rules, a welcome, a reminder. Each line stays its own line, a line starting with “- ” becomes a bullet, and a blank line adds space. The text sizes itself to fill the frame."
     >
         <TextInput
             size="sm"

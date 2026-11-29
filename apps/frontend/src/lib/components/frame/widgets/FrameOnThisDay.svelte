@@ -40,7 +40,7 @@ free columns list them, year first; M and L lead with one in the display face. W
 text is CC BY-SA, so every size carries the credit.
 -->
 {#if onThisDayStore.error}
-    <FrameEmpty text="On this day unavailable" {small} />
+    <FrameEmpty text="Today in history is unavailable" {small} />
 {:else if events.length === 0}
     <FrameEmpty text="Nothing for today's date" {small} />
 {:else}

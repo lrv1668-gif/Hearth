@@ -20,6 +20,7 @@
     import FrameHeadlines from './widgets/FrameHeadlines.svelte';
     import FrameTimetable from './widgets/FrameTimetable.svelte';
     import FrameOnThisDay from './widgets/FrameOnThisDay.svelte';
+    import FrameEmpty from './FrameEmpty.svelte';
     import AlmanacView from '#lib/components/widgets/views/AlmanacView.svelte';
     import MoonPhaseView from '#lib/components/widgets/views/MoonPhaseView.svelte';
     import DailyQuoteView from '#lib/components/widgets/views/DailyQuoteView.svelte';
@@ -103,7 +104,12 @@
             {:else if id === 'countdowns'}
                 <FrameCountdowns {now} {size} />
             {:else if id === 'almanac'}
-                <AlmanacView almanac={almanacStore.almanac} lines={n} />
+                <!-- The shared views' own empty lines are the dashboard's; the frame's is FrameEmpty -->
+                {#if almanacStore.almanac}
+                    <AlmanacView almanac={almanacStore.almanac} lines={n} />
+                {:else}
+                    <FrameEmpty text="Almanac unavailable" small />
+                {/if}
             {:else if id === 'moon'}
                 {#if roomy}
                     <FrameMoon {now} large={size === 'l'} />
@@ -113,11 +119,17 @@
             {:else if id === 'quote'}
                 {#if roomy}
                     <FrameQuote large={size === 'l'} />
-                {:else}
+                {:else if dailyQuoteStore.quote}
                     <DailyQuoteView quote={dailyQuoteStore.quote} lines={n} />
+                {:else}
+                    <FrameEmpty text="Quote unavailable" small />
                 {/if}
             {:else if id === 'birds'}
-                <BirdSightingsView sightings={birdsStore.sightings} {now} lines={n} />
+                {#if birdsStore.sightings.length > 0}
+                    <BirdSightingsView sightings={birdsStore.sightings} {now} lines={n} />
+                {:else}
+                    <FrameEmpty text="No sightings reported nearby this week" small />
+                {/if}
             {:else if id === 'last-played'}
                 <FrameLastPlayed {now} {size} />
             {:else if id === 'sports'}

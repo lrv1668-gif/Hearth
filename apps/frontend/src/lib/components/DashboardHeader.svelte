@@ -32,7 +32,7 @@
         </div>
 
         {#if weatherStore.current}
-            {@const WeatherIcon = weatherIcon(weatherStore.current.weather_code)}
+            {@const WeatherIcon = weatherIcon(weatherStore.current.weather_code, weatherStore.current.is_day)}
             <div class="flex items-end gap-2">
                 <WeatherIcon class="icon-lg flex-shrink-0 self-center text-(--text-2)" />
                 <span class="type-display leading-none font-semibold text-(--text-1)">

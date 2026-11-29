@@ -30,7 +30,7 @@
         <Skeleton class="h-4 w-3/4" />
     </div>
 {:else if weatherStore.current}
-    {@const WeatherIcon = weatherIcon(weatherStore.current.weather_code)}
+    {@const WeatherIcon = weatherIcon(weatherStore.current.weather_code, weatherStore.current.is_day)}
     <div class="space-y-3">
         <div class="flex items-center gap-3">
             <WeatherIcon class="icon-lg flex-shrink-0 text-(--accent)" />

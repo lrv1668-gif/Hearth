@@ -1,13 +1,14 @@
 <script lang="ts">
     import { MAX_FRAME_TEXT_SIZE } from '#lib/constants/frameLimits.ts';
     import { fitFontSize, getFrameScale } from '#lib/frame/layout.ts';
+    import { noteLines } from '#lib/frame/note.ts';
 
     let { title = '', body = '' }: { title?: string; body?: string } = $props();
 
     const heading = $derived(title.trim());
-    // Keep the line breaks as typed, but drop blank lines at either end
-    const text = $derived(body.replace(/^\s*\n|\n\s*$/g, '').trimEnd());
-    const lines = $derived(text ? text.split('\n') : []);
+    // Keep the line breaks as typed ("- " lines become bullets), but drop blank lines at either end
+    const lines = $derived(noteLines(body));
+    const text = $derived(lines.length > 0);
 
     // Body text size bounds at the 1600×1200 reference: never below the caption floor,
     // and a short note can grow to poster size.
@@ -20,8 +21,9 @@
     let size = $state(MAX_PX);
 
     // Keep each typed line on one line unless that costs more than this share of the size
-    // wrapping would allow (a long paragraph would otherwise shrink to the floor).
-    const NO_WRAP_SHARE = 0.6;
+    // wrapping would allow. List items hang their bullet, so a wrapped item still reads as
+    // one; on a portrait panel the longest line would otherwise pin a note to the top half.
+    const NO_WRAP_SHARE = 0.8;
 
     function fit() {
         if (!box || !content) return;
@@ -56,7 +58,7 @@
     // preview swaps the font preset or text size in place (the root's data-font, style).
     $effect(() => {
         void heading;
-        void text;
+        void lines;
         fit();
         let live = true;
         document.fonts.ready.then(() => live && fit());
@@ -74,7 +76,7 @@
 @component
 Note mode for the e-paper frame: your own words — house rules for a party, a welcome,
 a reminder. A heading in the display face over a --block rule, then the body with its
-line breaks kept (blank lines space out sections). The text is sized to the panel: the
+line breaks kept ("- " lines as hanging bullets, blank lines spacing out sections). The text is sized to the panel: the
 largest size at which everything fits — preferring one where no typed line wraps — is
 found by measuring (fitFontSize), so a short
 note fills the frame and a long one shrinks — down to the caption floor. That's why
@@ -93,8 +95,15 @@ takes Daily's ordered dither.
             <!-- One paragraph per typed line, a little apart so a wrapped line still reads
                  as one item; a blank line becomes a wider gap. -->
             {#each lines as line, i (i)}
-                {#if line.trim()}
-                    <p class="mb-[0.3em] leading-[1.2]">{line}</p>
+                {#if line.kind === 'item'}
+                    <!-- A list item: the bullet hangs in its own column so a wrapped line
+                         lines up under the text, not under the bullet. -->
+                    <p class="mb-[0.3em] flex gap-[0.55em] leading-[1.2]">
+                        <span class="shrink-0 text-(--block)" aria-hidden="true">•</span>
+                        <span>{line.text}</span>
+                    </p>
+                {:else if line.kind === 'text'}
+                    <p class="mb-[0.3em] leading-[1.2]">{line.text}</p>
                 {:else}
                     <div class="h-[0.6em]" aria-hidden="true"></div>
                 {/if}

@@ -63,7 +63,7 @@ week a day per row.
 {:else if !current}
     <FrameEmpty text="Weather unavailable" />
 {:else}
-    {@const Icon = weatherIcon(current.weather_code)}
+    {@const Icon = weatherIcon(current.weather_code, current.is_day)}
     <div class="flex h-full flex-col gap-9 px-16 pt-9">
         {#if alerts.length > 0}
             <ul class="flex shrink-0 flex-col gap-3 border-b-3 border-(--border) pb-5">
@@ -155,7 +155,7 @@ week a day per row.
                 </div>
                 <div class="type-label relative mt-3 {labels.some((l) => l.rain !== null) ? 'h-[2.8em]' : 'h-[1.5em]'}">
                     {#each labels as label, i (label.index)}
-                        {@const HourIcon = weatherIcon(label.hour.weather_code)}
+                        {@const HourIcon = weatherIcon(label.hour.weather_code, label.hour.is_day)}
                         <div
                             class="absolute top-0 flex -translate-x-1/2 flex-col items-center gap-2 leading-none"
                             style:left="{points[label.index].x}%"

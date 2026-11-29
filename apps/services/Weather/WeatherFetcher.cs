@@ -32,8 +32,8 @@ public sealed class WeatherFetcher(HttpClient http)
     {
         var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast" +
                   $"?latitude={latitude}&longitude={longitude}" +
-                  $"&current=temperature_2m,weather_code,wind_speed_10m,uv_index,apparent_temperature,relative_humidity_2m,wind_direction_10m" +
-                  $"&hourly=temperature_2m,precipitation_probability,weather_code,precipitation,snowfall" +
+                  $"&current=temperature_2m,weather_code,wind_speed_10m,uv_index,apparent_temperature,relative_humidity_2m,wind_direction_10m,is_day" +
+                  $"&hourly=temperature_2m,precipitation_probability,weather_code,precipitation,snowfall,is_day" +
                   $"&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max,precipitation_sum,snowfall_sum" +
                   $"{WeatherUnits.Query(metric)}" +
                   $"&timezone=auto&forecast_days=7");
@@ -63,7 +63,8 @@ public sealed class WeatherFetcher(HttpClient http)
             NumberOf("relative_humidity_2m") is { } humidity ? (int)Math.Round(humidity) : null,
             NumberOf("wind_direction_10m"),
             metric ? WeatherUnits.Millimetres : WeatherUnits.Inches,
-            metric ? WeatherUnits.Centimetres : WeatherUnits.Inches);
+            metric ? WeatherUnits.Centimetres : WeatherUnits.Inches,
+            NumberOf("is_day") is { } isDay ? isDay != 0 : null);
 
         var daily       = root.GetProperty("daily");
         var dates       = daily.GetProperty("time");
@@ -123,6 +124,7 @@ public sealed class WeatherFetcher(HttpClient http)
         var chances = hourly.TryGetProperty("precipitation_probability", out var chanceEl) ? chanceEl : (JsonElement?)null;
         var amounts = hourly.TryGetProperty("precipitation", out var amountEl) ? amountEl : (JsonElement?)null;
         var snows   = hourly.TryGetProperty("snowfall", out var snowEl) ? snowEl : (JsonElement?)null;
+        var days    = hourly.TryGetProperty("is_day", out var dayEl) ? dayEl : (JsonElement?)null;
 
         for (int i = 0; i < times.GetArrayLength() && hours.Count < HourlyCount; i++)
         {
@@ -133,7 +135,8 @@ public sealed class WeatherFetcher(HttpClient http)
             hours.Add(new HourlyResponse(time, temp, (int)code,
                 NumberAt(chances, i) is { } chance ? (int)Math.Round(chance) : null,
                 NumberAt(amounts, i),
-                NumberAt(snows, i)));
+                NumberAt(snows, i),
+                NumberAt(days, i) is { } day ? day != 0 : null));
         }
         return hours;
     }

@@ -51,6 +51,7 @@ const current: CurrentWeather = {
     wind_compass: null,
     precipitation_unit: 'in',
     snowfall_unit: 'in',
+    is_day: true,
 };
 
 describe('sunProgress', () => {
@@ -69,7 +70,7 @@ describe('sunProgress', () => {
 
 describe('durationLabel', () => {
     it('formats hours and zero-padded minutes', () => {
-        expect(durationLabel(new Date('2026-10-19T07:21'), new Date('2026-10-19T18:24'))).toBe('11 h 03 m');
+        expect(durationLabel(new Date('2026-10-19T07:21'), new Date('2026-10-19T18:24'))).toBe('11h 03m');
     });
 });
 
@@ -78,23 +79,28 @@ describe('weatherSentence', () => {
         expect(weatherSentence(current, forecast({}))).toBe('Partly cloudy, 58° now and rising to 63°.');
     });
 
-    it('looks ahead to the low once the high is reached', () => {
-        expect(weatherSentence({ ...current, temperature: 63 }, forecast({}))).toBe(
-            'Partly cloudy, 63° now, falling to 47° tonight.'
+    it("looks ahead to tonight's low — tomorrow's minimum — once the high is reached", () => {
+        const tomorrow = forecast({ date: '2026-10-20', temp_min: 41 });
+        expect(weatherSentence({ ...current, temperature: 63 }, forecast({}), tomorrow)).toBe(
+            'Partly cloudy, 63° now, falling to 41° tonight.'
         );
+    });
+
+    it("never quotes today's minimum, which has already passed", () => {
+        expect(weatherSentence({ ...current, temperature: 63 }, forecast({}))).toBe('Partly cloudy, 63° now.');
+    });
+
+    it('drops the current temperature when it is shown beside the sentence', () => {
+        expect(weatherSentence(current, forecast({}), null, { withNow: false })).toBe('Partly cloudy, rising to 63°.');
+        const tomorrow = forecast({ date: '2026-10-20', temp_min: 41 });
+        expect(weatherSentence({ ...current, temperature: 63 }, forecast({}), tomorrow, { withNow: false })).toBe(
+            'Partly cloudy, falling to 41° tonight.'
+        );
+        expect(weatherSentence(current, null, null, { withNow: false })).toBe('Partly cloudy.');
     });
 
     it('stops after the current reading without a forecast', () => {
         expect(weatherSentence(current, null)).toBe('Partly cloudy, 58° now.');
-    });
-
-    it('leaves out the current temperature when asked', () => {
-        const short = { withNow: false };
-        expect(weatherSentence(current, forecast({}), short)).toBe('Partly cloudy, rising to 63°.');
-        expect(weatherSentence({ ...current, temperature: 63 }, forecast({}), short)).toBe(
-            'Partly cloudy, falling to 47° tonight.'
-        );
-        expect(weatherSentence(current, null, short)).toBe('Partly cloudy.');
     });
 });
 
