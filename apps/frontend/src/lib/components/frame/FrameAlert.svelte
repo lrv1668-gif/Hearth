@@ -12,7 +12,7 @@
 @component
 The frame's weather alert — the Weather service's most pressing one (a storm, frost
 tonight, heat…), as one line in pure ink with its icon, or nothing on a calm day.
-Shown in the Ambient plate, at the top of Daily's forecast band and on Night.
+Shown at the top of Daily's forecast band and on Night.
 -->
 {#if alert}
     {@const Icon = alertIcon(alert.kind)}
