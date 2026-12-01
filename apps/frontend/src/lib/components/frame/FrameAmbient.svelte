@@ -1,5 +1,4 @@
 <script lang="ts">
-    import FrameAlert from './FrameAlert.svelte';
     import type { Photo } from '#lib/api.ts';
     import { weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
     import { PLATE_INSET, onBlockInk, pickBlockInk, plateRect, type Pixels } from '#lib/frame/ink.ts';
@@ -9,7 +8,6 @@
     import { FRAME_INKS } from '#lib/constants/frameThemes.ts';
     import type { PhotoCard } from '#lib/constants/frameModes.ts';
     import { localDateKey } from '#lib/utils.ts';
-    import FrameDateBlock from './FrameDateBlock.svelte';
     import FrameDatePoster from './FrameDatePoster.svelte';
 
     let {
@@ -28,6 +26,16 @@
     const todayIndex = $derived(weatherStore.forecast.findIndex((f) => f.date === localDateKey(now)));
     const today = $derived(weatherStore.forecast[todayIndex] ?? null);
     const tomorrow = $derived(todayIndex < 0 ? null : (weatherStore.forecast[todayIndex + 1] ?? null));
+    const month = $derived(now.toLocaleDateString('en-US', { month: 'short' }));
+    // What the meta line credits after the stamp: Unsplash's photographer (their API guidelines
+    // require it wherever the photo is shown, never truncated) or your own upload's caption.
+    const credit = $derived(
+        photo?.source === 'unsplash' && photo.photographer_name
+            ? `Photo: ${photo.photographer_name} / Unsplash`
+            : photo?.source === 'local'
+              ? photo.description
+              : null
+    );
 
     // Theme tokens that are a pure ink the date block may switch to.
     const INK_TOKENS = ['--block', '--accent', '--text-1', '--text-2', '--done', '--border'];
@@ -80,11 +88,13 @@
 Ambient Mode for the e-paper frame: the photo fills the panel, with a small plate in
 a corner or at the middle of the top or bottom edge (PRODUCT.md — "information is
 peripheral"; where is the frame root's data-position, from Settings → Frame or
-?position=): a compact date block joined to a flat --bg panel of two rows — the
-temperature beside one sentence of weather and when the frame was drawn, then any
-weather alert and the photo credit. Both halves are pure inks, not a gradient scrim or
-a tint: this mode is error-diffusion dithered for the photo, and tints streak under
-that (see HARDWARE.md).
+?position=): a date block joined to a flat --bg panel, locked to two lines. The month
+shares a baseline with the meta line ("Updated 3:15 · Photo: … / Unsplash"), and the
+day with the temperature and one sentence of weather. Every edge has the same padding,
+with text boxes trimmed to cap height and baseline so the padding is the space you see.
+Weather alerts stay off the plate so it never grows; Daily and Night show them. Both
+halves are pure inks, not a gradient scrim or a tint: this mode is error-diffusion
+dithered for the photo, and tints streak under that (see HARDWARE.md).
 The date block takes the theme's --block ink unless the photo around the plate is
 close to that colour; then it switches to whichever of the theme's other pure inks
 stands out most there (pickBlockInk in lib/frame/ink.ts).
@@ -107,69 +117,71 @@ poster (FrameDatePoster) instead of the plate.
 {/if}
 
 {#if photo && card === 'caption' && caption}
-    <div
-        class="plate absolute bg-(--bg) px-8 pt-5 pb-4"
-        style:--side={PLATE_INSET.side}
-        style:--edge={PLATE_INSET.edge}
-    >
-        <p class="type-label font-(family-name:--display-family) text-(--text-1) italic">{caption}</p>
+    <div class="plate absolute bg-(--bg) p-6" style:--side={PLATE_INSET.side} style:--edge={PLATE_INSET.edge}>
+        <p class="trim type-label font-(family-name:--display-family) leading-tight text-(--text-1) italic">
+            {caption}
+        </p>
     </div>
 {/if}
 
 <!-- No border or shadow — the solid inks alone separate the plate from the photo
      (shadows or translucency would dither into speckle on the panel). -->
 {#if photo && card === 'full'}
+    <!-- One grid holds the date block's two lines and the text beside them, so each row
+         shares a baseline: the month with the meta line, the day with the weather. -->
     <div
         bind:this={plate}
         bind:clientWidth={plateW}
         bind:clientHeight={plateH}
-        class="plate absolute flex items-stretch bg-(--bg)"
+        class="plate absolute grid grid-cols-[auto_auto] grid-rows-[auto_auto] bg-(--bg)"
         style:--side={PLATE_INSET.side}
         style:--edge={PLATE_INSET.edge}
         style:--block={block?.ink}
         style:--on-block={block?.on}
     >
-        <FrameDateBlock {now} compact />
-        <!-- Two rows, so the plate is usually no taller than the date block: the weather and
-             the alert on the left, the render stamp and the photo credit right-aligned beside
-             them. The credit takes the width it needs (never truncated — Unsplash requires it)
-             and wraps only once the plate reaches its max-width. -->
-        <div class="grid grid-cols-[auto_auto] content-center items-baseline gap-x-10 gap-y-2 px-7 pt-4 pb-3">
-            <div class="flex items-baseline gap-4">
-                {#if weatherStore.current}
-                    <p class="type-title shrink-0 leading-none font-semibold">
-                        {Math.round(weatherStore.current.temperature)}°
-                    </p>
-                    <!-- Capped so a long sentence wraps rather than widening the plate -->
-                    <p
-                        class="type-label max-w-[22em] font-(family-name:--display-family) leading-tight text-(--text-2) italic"
-                    >
-                        {weatherSentence(weatherStore.current, today, tomorrow, {
-                            withNow: false,
-                            hourly: weatherStore.hourly,
-                            at: now,
-                        })}
-                    </p>
-                {/if}
+        <div class="col-start-1 row-span-2 row-start-1 bg-(--block)"></div>
+        <p
+            class="trim type-label col-start-1 row-start-1 self-baseline-last px-6 pt-6 leading-none font-semibold tracking-[0.16em] text-(--on-block) uppercase"
+        >
+            {month}
+        </p>
+        <p
+            class="trim type-stamp col-start-1 row-start-2 self-baseline-last px-6 pt-4.5 pb-6 font-(family-name:--display-family) leading-none font-semibold tracking-[-0.04em] text-(--on-block)"
+        >
+            {now.getDate()}
+        </p>
+        <p
+            class="trim type-caption col-start-2 row-start-1 self-baseline-last px-6 pt-6 leading-none whitespace-nowrap text-(--text-2)"
+        >
+            Updated {updated}{#if credit}<span class="mx-[0.5em]">·</span>{credit}{/if}
+        </p>
+        {#if weatherStore.current}
+            <div class="col-start-2 row-start-2 flex items-baseline-last gap-4 self-baseline-last px-6 pt-4.5 pb-6">
+                <p class="trim type-title shrink-0 leading-none font-semibold">
+                    {Math.round(weatherStore.current.temperature)}°
+                </p>
+                <!-- Capped so a long sentence wraps rather than widening the plate; its last line
+                     stays on the day's baseline -->
+                <p
+                    class="trim type-label max-w-[24em] font-(family-name:--display-family) leading-tight text-(--text-2) italic"
+                >
+                    {weatherSentence(weatherStore.current, today, tomorrow, {
+                        withNow: false,
+                        hourly: weatherStore.hourly,
+                        at: now,
+                    })}
+                </p>
             </div>
-            <p class="type-caption text-right leading-tight whitespace-nowrap text-(--text-2)">Updated {updated}</p>
-            <FrameAlert class="type-label col-start-1 leading-tight" />
-            <!-- Unsplash's API guidelines require crediting the photographer wherever the photo is shown -->
-            {#if photo?.source === 'unsplash' && photo.photographer_name}
-                <p class="type-caption col-start-2 text-right leading-tight text-(--text-2)">
-                    Photo: {photo.photographer_name} / Unsplash
-                </p>
-            {:else if photo?.source === 'local' && photo.description}
-                <!-- Your own photo: its caption, if you gave it one -->
-                <p class="type-caption col-start-2 text-right leading-tight text-(--text-2)">
-                    {photo.description}
-                </p>
-            {/if}
-        </div>
+        {/if}
     </div>
 {/if}
 
 <style>
+    /* Trim each line box to cap height and baseline, so padding is the visible space
+       around the letters rather than line-height's (Chromium 133+; the renderer's is newer). */
+    .trim {
+        text-box: trim-both cap alphabetic;
+    }
     /* Inset 64px (times the frame's scale) from the sides, in line with Daily's margins, and
        40px from the top or bottom edge, so it reads as a label against the mat rather than
        floating in the photo; centred along that edge for the middle positions. Keyed off the
