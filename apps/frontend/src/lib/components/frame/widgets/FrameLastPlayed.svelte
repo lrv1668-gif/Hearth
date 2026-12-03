@@ -5,9 +5,10 @@
     import type { FrameSize } from '#lib/constants/frameTemplates.ts';
     import FrameEmpty from '../FrameEmpty.svelte';
 
-    // `size`: a template slot's size class — S drops the sleeve for the text alone; M and L
-    // grow it to the slot's full height (up to half its width; the slot body is a size
-    // container), L with a larger title. Omitted (the frame's columns): a fixed sleeve.
+    // `size`: a template slot's size class — the sleeve grows to the slot, beside the text
+    // (up to the slot's height and half its width) or, when that makes it larger, above
+    // it at the slot's full width. L, and M beside its sleeve, set the title larger. Omitted (the frame's columns):
+    // a fixed sleeve.
     let { now, size }: { now: Date; size?: FrameSize } = $props();
     // Empty states stay body-sized in the columns and S slots, like the other widgets'.
     const small = $derived(size === undefined || size === 's');
@@ -17,7 +18,22 @@
     // A fixed 5-line square (its budget in lib/frame/layout.ts): big enough to read as a record
     // sleeve once dithered, and as tall as the four lines of text beside it.
     const ART_LINES = 5;
-    const art = $derived(size ? 'width: min(100cqh, 50cqw)' : `width: ${ART_LINES}lh`);
+    // The text under a stacked sleeve, in body lines with the gap above it: one line each
+    // for the title, artist, when and this month's artist (cut to a line when stacked) —
+    // more in L for its larger title.
+    const textLines = $derived(size === 'l' ? 5.8 : 4.9);
+    let w = $state(0);
+    let h = $state(0);
+    let lineHeight = $state(0);
+    const besideSide = $derived(Math.min(h, w / 2));
+    const aboveSide = $derived(Math.min(w, h - textLines * lineHeight));
+    // Near a tie, stacking wins: the text then gets the slot's full width.
+    const stacked = $derived(!!size && lineHeight > 0 && aboveSide >= besideSide * 0.9);
+    // L sets the title in the display face, and so does a wide M with text beside its sleeve.
+    const titleLarge = $derived(size === 'l' || (size === 'm' && !stacked));
+    const art = $derived(
+        !size ? `width: ${ART_LINES}lh` : `width: ${Math.max(0, Math.floor(stacked ? aboveSide : besideSide))}px`
+    );
 </script>
 
 <!--
@@ -35,11 +51,18 @@ stays true between the frame's scheduled refreshes.
 {:else if !track && !topArtist}
     <FrameEmpty text="Nothing played lately" {small} />
 {:else}
-    <div class="type-body flex gap-[0.75em]">
-        {#if track && size !== 's'}
+    <div
+        bind:clientWidth={w}
+        bind:clientHeight={h}
+        class="type-body relative flex gap-[0.75em] {size ? 'h-full' : ''} {stacked ? 'flex-col' : ''}"
+    >
+        {#if size}
+            <p bind:clientHeight={lineHeight} class="invisible absolute" aria-hidden="true">X</p>
+        {/if}
+        {#if track}
             <!-- 3px frame around the sleeve, so pale covers keep an edge on the paper. -->
             <div
-                class="flex aspect-square shrink-0 items-center justify-center overflow-hidden border-3 border-(--border) bg-(--block) text-(--on-block)"
+                class="flex aspect-square shrink-0 items-center justify-center self-start overflow-hidden border-3 border-(--border) bg-(--block) text-(--on-block)"
                 style={art}
             >
                 {#if track.album_art_url}
@@ -55,10 +78,12 @@ stays true between the frame's scheduled refreshes.
                 {/if}
             </div>
         {/if}
-        <div class="flex min-w-0 flex-1 flex-col">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
             {#if track}
                 <p
-                    class="line-clamp-2 leading-snug font-semibold text-(--text-1) {size === 'l'
+                    class="{stacked
+                        ? 'truncate'
+                        : 'line-clamp-2'} leading-snug font-semibold text-(--text-1) {titleLarge
                         ? 'type-title mb-2 font-(family-name:--display-family) tracking-[-0.01em]'
                         : ''}"
                 >
@@ -69,7 +94,7 @@ stays true between the frame's scheduled refreshes.
             {/if}
             {#if topArtist}
                 <!-- Wraps to a second line rather than cutting the name off mid-word -->
-                <p class="type-label line-clamp-2 text-(--text-2) {track ? 'mt-auto' : ''}">
+                <p class="type-label {stacked ? 'truncate' : 'line-clamp-2'} text-(--text-2) {track ? 'mt-auto' : ''}">
                     This month · <span class="font-semibold text-(--text-1)">{topArtist}</span>
                 </p>
             {/if}
