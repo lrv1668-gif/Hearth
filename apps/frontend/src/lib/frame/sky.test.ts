@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CurrentWeather, ForecastDay, HourlyWeather } from '#lib/api.ts';
 import {
     rainChance,
+    dayMoments,
     durationLabel,
     editionLabel,
     forecastBars,
@@ -209,5 +210,21 @@ describe('lowAhead', () => {
     it("is tonight's — tomorrow's minimum — after sunrise", () => {
         expect(lowAhead(forecast({}), tomorrow, now)).toBe(41);
         expect(lowAhead(forecast({}), null, now)).toBeNull();
+    });
+});
+
+describe('dayMoments', () => {
+    it('puts the sun’s turns and the day’s marks in time order', () => {
+        const moments = dayMoments(new Date('2026-10-19T07:00'), new Date('2026-10-19T19:00'), [
+            { at: new Date('2026-10-19T15:00'), title: 'Dentist' },
+        ]);
+        expect(moments.map((m) => [m.title, m.at.getHours(), m.sun])).toEqual([
+            ['Sunrise', 7, true],
+            ['Golden hour ends', 8, true],
+            ['Solar noon', 13, true],
+            ['Dentist', 15, false],
+            ['Golden hour', 18, true],
+            ['Sunset', 19, true],
+        ]);
     });
 });

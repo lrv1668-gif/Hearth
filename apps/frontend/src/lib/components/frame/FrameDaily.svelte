@@ -20,6 +20,9 @@
     import FrameHeadlines from './widgets/FrameHeadlines.svelte';
     import FrameTimetable from './widgets/FrameTimetable.svelte';
     import FrameOnThisDay from './widgets/FrameOnThisDay.svelte';
+    import FrameArc from './widgets/FrameArc.svelte';
+    import FrameBirds from './widgets/FrameBirds.svelte';
+    import FitZoom from './FitZoom.svelte';
     import FrameEmpty from './FrameEmpty.svelte';
     import AlmanacView from '#lib/components/widgets/views/AlmanacView.svelte';
     import MoonPhaseView from '#lib/components/widgets/views/MoonPhaseView.svelte';
@@ -101,7 +104,11 @@
         </h2>
         <div class={size ? '[container-type:size] relative min-h-0 flex-1' : 'contents'}>
             {#if id === 'arc'}
-                <DayArcWidget hourly />
+                {#if size}
+                    <FrameArc {now} lines={n} />
+                {:else}
+                    <DayArcWidget hourly />
+                {/if}
             {:else if id === 'today'}
                 <FrameToday {now} lines={n} {size} />
             {:else if id === 'coming-up'}
@@ -116,27 +123,31 @@
                 <FrameCountdowns {now} {size} />
             {:else if id === 'almanac'}
                 <!-- The shared views' own empty lines are the dashboard's; the frame's is FrameEmpty -->
-                {#if almanacStore.almanac}
+                {#if almanacStore.almanac && size}
+                    <FitZoom max={1.5}><AlmanacView almanac={almanacStore.almanac} lines={n} /></FitZoom>
+                {:else if almanacStore.almanac}
                     <AlmanacView almanac={almanacStore.almanac} lines={n} />
                 {:else}
                     <FrameEmpty text="Almanac unavailable" small />
                 {/if}
             {:else if id === 'moon'}
-                {#if roomy}
-                    <FrameMoon {now} large={size === 'l'} />
+                {#if size}
+                    <FrameMoon {now} {size} />
                 {:else}
                     <MoonPhaseView {now} />
                 {/if}
             {:else if id === 'quote'}
-                {#if roomy}
-                    <FrameQuote large={size === 'l'} />
+                {#if size}
+                    <FrameQuote {size} />
                 {:else if dailyQuoteStore.quote}
                     <DailyQuoteView quote={dailyQuoteStore.quote} lines={n} />
                 {:else}
                     <FrameEmpty text="Quote unavailable" small />
                 {/if}
             {:else if id === 'birds'}
-                {#if birdsStore.sightings.length > 0}
+                {#if birdsStore.sightings.length > 0 && size}
+                    <FrameBirds {now} lines={n} />
+                {:else if birdsStore.sightings.length > 0}
                     <BirdSightingsView sightings={birdsStore.sightings} {now} lines={n} />
                 {:else}
                     <FrameEmpty text="No sightings reported nearby this week" small />

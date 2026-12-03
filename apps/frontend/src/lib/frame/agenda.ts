@@ -15,6 +15,30 @@ export function todayTasks(tasks: Task[], now: Date): Task[] {
         .sort((a, b) => (a.due_time ?? '99:99').localeCompare(b.due_time ?? '99:99'));
 }
 
+/** A timed moment on today's ribbon: an event or a task with a due time. */
+export interface DayMark {
+    at: Date;
+    title: string;
+}
+
+/** Today's timed calendar events and pending timed tasks, earliest first — the marks the
+ *  Day Arc draws on its ribbon and the frame's arc lists. All-day events have no place on it. */
+export function todayMarks(tasks: Task[], items: CalendarItem[], now: Date): DayMark[] {
+    const todayKey = localDateKey(now);
+    const events = items
+        .filter((e) => e.kind === 'event' && !e.is_all_day && e.start && eventDateKey(e) === todayKey)
+        .map((e) => ({ at: new Date(e.start!), title: e.title }));
+    const timed = tasks
+        .filter((t) => !t.is_countdown && !t.done && t.due_date?.slice(0, 10) === todayKey && t.due_time)
+        .map((t) => {
+            const [h, m] = t.due_time!.split(':').map(Number);
+            const at = new Date(now);
+            at.setHours(h, m, 0, 0);
+            return { at, title: t.title };
+        });
+    return [...events, ...timed].sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
 /** Start of an event in local time — all-day events start at local midnight. */
 function eventStart(e: CalendarItem): Date {
     return e.is_all_day ? new Date(`${e.start!.slice(0, 10)}T00:00`) : new Date(e.start!);

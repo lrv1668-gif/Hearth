@@ -39,6 +39,29 @@ export function editionLabel(sunrise: Date | null, sunset: Date | null, now: Dat
     return at > sunset ? 'Evening' : 'Early';
 }
 
+/** A moment of the day in the frame's arc list: the sun's turns, or an event or task. */
+export interface DayMoment {
+    at: Date;
+    title: string;
+    /** The sun's (sunrise, golden hours, solar noon, sunset) rather than the household's. */
+    sun: boolean;
+}
+
+/** The day's moments in time order: sunrise, the end of the morning golden hour, solar
+ *  noon, the evening golden hour and sunset — the Day Arc's bands, as times — with the
+ *  day's events and tasks (`marks`) among them. */
+export function dayMoments(sunrise: Date, sunset: Date, marks: readonly { at: Date; title: string }[]): DayMoment[] {
+    const hour = 3_600_000;
+    const sun = [
+        { at: sunrise, title: 'Sunrise' },
+        { at: new Date(sunrise.getTime() + hour), title: 'Golden hour ends' },
+        { at: new Date((sunrise.getTime() + sunset.getTime()) / 2), title: 'Solar noon' },
+        { at: new Date(sunset.getTime() - hour), title: 'Golden hour' },
+        { at: sunset, title: 'Sunset' },
+    ].map((m) => ({ ...m, sun: true }));
+    return [...sun, ...marks.map((m) => ({ ...m, sun: false }))].sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
 /** "11h 03m" between two times — the one daylight format the frame and dashboard share. */
 export function durationLabel(from: Date, to: Date): string {
     const minutes = Math.max(0, Math.round((to.getTime() - from.getTime()) / 60_000));

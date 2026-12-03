@@ -3,18 +3,14 @@
     import { weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
     import { taskStore } from '#lib/stores/TaskStore.svelte.ts';
     import { calendarStore } from '#lib/stores/CalendarStore.svelte.ts';
-    import { eventDateKey, localDateKey } from '#lib/utils.ts';
+    import { localDateKey } from '#lib/utils.ts';
+    import { todayMarks } from '#lib/frame/agenda.ts';
     import { durationLabel, nearestHour } from '#lib/frame/sky.ts';
     import Skeleton from '#lib/components/Skeleton.svelte';
 
     /** `hourly`: the e-paper frame's copy — the "now" dot (and which marks have passed)
      *  moves in whole hours, so a re-render within the hour keeps the same pixels. */
     let { hourly = false }: { hourly?: boolean } = $props();
-
-    interface Mark {
-        at: Date;
-        title: string;
-    }
 
     let now = $state(new Date());
 
@@ -46,22 +42,7 @@
     const morningGoldenEnd = $derived(sunrise ? new Date(sunrise.getTime() + 3_600_000) : null);
     const solarNoonPct = $derived(sunrise && sunset ? (pct(sunrise) + pct(sunset)) / 2 : null);
 
-    const marks = $derived.by<Mark[]>(() => {
-        const eventMarks = calendarStore.items
-            .filter((e) => e.kind === 'event' && !e.is_all_day && e.start && eventDateKey(e) === todayKey)
-            .map((e) => ({ at: new Date(e.start!), title: e.title }));
-
-        const taskMarks = taskStore.tasks
-            .filter((t) => !t.is_countdown && !t.done && t.due_date?.slice(0, 10) === todayKey && t.due_time)
-            .map((t) => {
-                const [h, m] = t.due_time!.split(':').map(Number);
-                const at = new Date(now);
-                at.setHours(h, m, 0, 0);
-                return { at, title: t.title };
-            });
-
-        return [...eventMarks, ...taskMarks].sort((a, b) => a.at.getTime() - b.at.getTime());
-    });
+    const marks = $derived(todayMarks(taskStore.tasks, calendarStore.items, now));
 
     const daylightLabel = $derived(sunrise && sunset ? `${durationLabel(sunrise, sunset)} of daylight` : '');
 

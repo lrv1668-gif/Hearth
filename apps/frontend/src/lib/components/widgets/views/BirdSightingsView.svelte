@@ -3,14 +3,23 @@
     import { dayLabel, distanceLabel, rareFirst, shortLocation } from '#lib/birds.ts';
     import { itemsThatFit } from '#lib/frame/layout.ts';
 
-    /** `lines`: the frame's line budget — shows only what fits (at most 5). Omit to
-     *  show every sighting (the dashboard scrolls them). */
-    let { sightings, now = new Date(), lines }: { sightings: BirdSighting[]; now?: Date; lines?: number } = $props();
+    /** `lines`: the frame's line budget — shows only what fits (at most `max` a column). Omit
+     *  to show every sighting (the dashboard scrolls them). `columns`: side-by-side
+     *  columns of sightings, for a wide frame slot; `max`: the most a column shows. */
+    let {
+        sightings,
+        now = new Date(),
+        lines,
+        columns = 1,
+        max = 5,
+    }: { sightings: BirdSighting[]; now?: Date; lines?: number; columns?: number; max?: number } = $props();
 
     // A sighting (name + where/when) is ~2.15 lines with its gap; the last needs no gap.
     const shown = $derived.by(() => {
         const sorted = rareFirst(sightings);
-        return lines === undefined ? sorted : sorted.slice(0, Math.min(5, itemsThatFit(lines + 0.35, 2.15)));
+        return lines === undefined
+            ? sorted
+            : sorted.slice(0, Math.min(max, itemsThatFit(lines + 0.35, 2.15)) * columns);
     });
 </script>
 
@@ -22,7 +31,10 @@ the e-paper frame. Gaps are in em, so they grow with the frame's larger type.
 {#if shown.length === 0}
     <p class="type-body text-(--text-2)">No sightings reported nearby this week.</p>
 {:else}
-    <ul class="type-body flex flex-col gap-[0.5em]">
+    <ul
+        class="type-body grid gap-x-[1.5em] gap-y-[0.5em]"
+        style:grid-template-columns={columns > 1 ? `repeat(${columns}, minmax(0, 1fr))` : undefined}
+    >
         {#each shown as s (s.species_code)}
             <li class="min-w-0">
                 <p class="truncate text-(--text-1)">

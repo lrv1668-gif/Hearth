@@ -6,11 +6,10 @@
     import FitText from '../FitText.svelte';
     import FrameEmpty from '../FrameEmpty.svelte';
 
-    // `size`: the template slot's size class. S is the soonest date alone, its title and
-    // date beside the stamp. M and L make the soonest a poster — its day count fitted to
-    // the slot, as Countdown mode does for the panel — with the rest beside it (wide
-    // slot) or below (tall): a short list in M, stamps in L. Omitted (the free columns)
-    // is one row of stamps.
+    // `size`: the template slot's size class. In a slot the soonest is a poster — its day
+    // count fitted to the slot, as Countdown mode does for the panel — with the rest
+    // beside it (wide slot) or below (tall): a short list in S and M, stamps in L.
+    // Omitted (the free columns) is one row of stamps.
     let { now, size }: { now: Date; size?: FrameSize } = $props();
 
     // 168px stamps, 24px apart (at the reference panel size; both scale with the
@@ -19,7 +18,7 @@
     const scale = getFrameScale();
     let width = $state(0);
     const perRow = $derived(Math.max(1, Math.min(4, Math.floor((width / scale() + 24) / 192))));
-    const limit = $derived(size === 's' ? 1 : size === 'm' ? 4 : size === 'l' ? 5 : perRow);
+    const limit = $derived(size === 's' ? 3 : size === 'm' ? 4 : size === 'l' ? 5 : perRow);
     const countdowns = $derived(upcomingCountdowns(taskStore.tasks, now, limit));
 
     const dateLabel = (due: string) =>
@@ -61,18 +60,9 @@ in M and L slots it becomes the poster, its count in --accent.
         text={taskStore.error ? 'Countdowns unavailable' : 'No countdowns added yet'}
         small={size === undefined || size === 's'}
     />
-{:else if size === 's'}
-    {@const { task, days } = countdowns[0]}
-    <div class="flex items-center gap-6">
-        {@render stamp(days, true)}
-        <div class="min-w-0">
-            <p class="type-body line-clamp-2 leading-snug font-semibold">{task.title}</p>
-            <p class="type-label mt-1 truncate text-(--text-2)">{dateLabel(task.due_date!)}</p>
-        </div>
-    </div>
 {:else if size}
     {@const [{ task, days }, ...rest] = countdowns}
-    <div class="poster flex h-full gap-12">
+    <div class="poster flex h-full {size === 's' ? 'small gap-8' : 'gap-12'}">
         <!-- The poster is one group, centred in the slot: the count's box grows to fill
              it but no taller than the slot is wide, so in a tall slot the title stays
              under the number rather than sinking to the bottom. Alone, it's centred. -->
@@ -82,7 +72,12 @@ in M and L slots it becomes the poster, its count in --accent.
                 : 'items-center text-center'}"
         >
             <div class="count min-h-0 w-full flex-1">
-                <FitText min={80} max={size === 'l' ? 400 : 260} key={days} class={rest.length ? '' : 'text-center'}>
+                <FitText
+                    min={size === 's' ? 56 : 80}
+                    max={size === 'l' ? 400 : size === 'm' ? 260 : 180}
+                    key={days}
+                    class={rest.length ? '' : 'text-center'}
+                >
                     <p
                         class="font-(family-name:--display-family) leading-[0.85] font-semibold tracking-[-0.04em] text-(--accent) {days ===
                         0
@@ -98,20 +93,30 @@ in M and L slots it becomes the poster, its count in --accent.
                     {/if}
                 </FitText>
             </div>
-            <div class="my-6 h-3 w-28 shrink-0 bg-(--block)"></div>
+            <div class="{size === 's' ? 'my-4' : 'my-6'} h-3 w-28 shrink-0 bg-(--block)"></div>
             <p
                 class="max-w-full shrink-0 truncate font-(family-name:--display-family) leading-tight font-medium {size ===
                 'l'
                     ? 'type-hero'
-                    : 'type-title'}"
+                    : size === 'm'
+                      ? 'type-title'
+                      : 'type-subtitle'}"
             >
                 {task.title}
             </p>
-            <p class="type-body mt-2 max-w-full shrink-0 truncate text-(--text-2)">{dateLabel(task.due_date!)}</p>
+            <p class="{size === 's' ? 'type-label' : 'type-body'} mt-2 max-w-full shrink-0 truncate text-(--text-2)">
+                {dateLabel(task.due_date!)}
+            </p>
         </div>
         {#if rest.length > 0}
             <div class="rest flex min-w-0 shrink-0 flex-col justify-center">
-                <p class="type-label mb-5 font-semibold tracking-[0.16em] text-(--text-2) uppercase">Then</p>
+                <p
+                    class="type-label {size === 's'
+                        ? 'mb-3'
+                        : 'mb-5'} font-semibold tracking-[0.16em] text-(--text-2) uppercase"
+                >
+                    Then
+                </p>
                 {#if size === 'l'}
                     <div class="flex flex-wrap gap-x-6 gap-y-5">
                         {#each rest as c (c.task.id)}
@@ -125,7 +130,9 @@ in M and L slots it becomes the poster, its count in --accent.
                     <ul class="space-y-4">
                         {#each rest as c (c.task.id)}
                             <li class="flex items-baseline gap-6">
-                                <span class="type-body min-w-0 truncate">{c.task.title}</span>
+                                <span class="{size === 's' ? 'type-label' : 'type-body'} min-w-0 truncate">
+                                    {c.task.title}
+                                </span>
                                 <span class="min-w-6 flex-1 -translate-y-2 border-b-3 border-dotted border-(--border)"
                                 ></span>
                                 <span class="type-label shrink-0 text-(--text-2)">{daysLabel(c.days)}</span>
@@ -149,9 +156,13 @@ in M and L slots it becomes the poster, its count in --accent.
 
 <style>
     /* The slot body is a size container (FrameDaily). Wide: the rest sit beside the
-       poster in a column ~40% wide (L's stamps: two across). Tall: they go below it. */
+       poster in a column ~40% wide (L's stamps: two across; S's short count leaves the
+       list more). Tall: they go below it. */
     .rest {
         width: 40cqw;
+    }
+    .small .rest {
+        width: 55cqw;
     }
     .count {
         max-height: 70cqw;
@@ -160,7 +171,8 @@ in M and L slots it becomes the poster, its count in --accent.
         .poster {
             flex-direction: column;
         }
-        .rest {
+        .rest,
+        .small .rest {
             width: 100%;
             justify-content: flex-start;
         }
