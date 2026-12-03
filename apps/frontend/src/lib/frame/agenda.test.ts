@@ -7,6 +7,7 @@ import {
     fitAgenda,
     railDayLabel,
     relativeDayLabel,
+    todayMarks,
     todayTasks,
     upcomingCountdowns,
     followingCountdown,
@@ -228,5 +229,24 @@ describe('followingCountdown', () => {
 
     it('is null after the last one, even with sooner ones', () => {
         expect(followingCountdown(tasks, now, hero(3))).toBeNull();
+    });
+});
+
+describe('todayMarks', () => {
+    it('lists today’s timed events and pending timed tasks in time order', () => {
+        const items = [
+            event({ id: 'a', title: 'Late', start: '2026-10-19T18:00' }),
+            event({ id: 'b', title: 'All day', start: '2026-10-19', is_all_day: true }),
+            event({ id: 'c', title: 'Tomorrow', start: '2026-10-20T09:00' }),
+        ];
+        const tasks = [
+            task({ id: 1, title: 'Call', due_date: '2026-10-19', due_time: '09:30' }),
+            task({ id: 2, title: 'Untimed', due_date: '2026-10-19', due_time: null }),
+            task({ id: 3, title: 'Done', due_date: '2026-10-19', due_time: '10:00', done: true }),
+        ];
+        expect(todayMarks(tasks, items, now).map((m) => [m.title, m.at.getHours()])).toEqual([
+            ['Call', 9],
+            ['Late', 18],
+        ]);
     });
 });

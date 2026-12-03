@@ -1,8 +1,12 @@
 <script lang="ts">
+    import type { FrameSize } from '#lib/constants/frameTemplates.ts';
     import { calcMoonPhase, moonPath, upcomingPhases } from '#lib/constants/moonphase.ts';
 
-    // L adds the lunar month ahead as a strip of the next four major phases.
-    let { now, large = false }: { now: Date; large?: boolean } = $props();
+    // `size`: the template slot's size class. L adds the lunar month ahead as a strip of
+    // the next four major phases, and so does M when the slot isn't tall; S sets the name
+    // a step smaller.
+    let { now, size }: { now: Date; size: FrameSize } = $props();
+    const large = $derived(size === 'l');
 
     const moon = $derived(calcMoonPhase(now));
     const phases = $derived(upcomingPhases(now));
@@ -19,19 +23,22 @@
 
 <!--
 @component
-Tonight's moon for a template's M or L slot: the disc sized to the slot (container units
+Tonight's moon for a template slot: the disc sized to the slot (container units
 off the slot body), its name in the display face beside it — or below it in a tall slot
-— and, in L, the next four major phases with their dates. The lit side is the solid
---block ink; S slots and the free columns use the shared MoonPhaseView.
+— and, in M and L, the next four major phases with their dates (beside it in a slot much
+wider than tall; left out of a tall M slot). The lit side is the solid
+--block ink; the free columns use the shared MoonPhaseView.
 -->
-<div class="moon flex h-full flex-col {large ? 'gap-10' : ''}">
-    <div class="hero flex min-h-0 flex-1 items-center gap-12">
+<div class="moon type-body flex h-full flex-col {size === 's' ? '' : 'gap-10'}">
+    <div class="hero flex min-h-0 flex-1 items-center {size === 's' ? 'gap-8' : 'gap-12'}">
         <div class="disc aspect-square shrink-0">{@render disc(moon.phase, `Moon phase: ${moon.name}`)}</div>
         <div class="min-w-0">
             <p
                 class="font-(family-name:--display-family) leading-tight font-medium {large
                     ? 'type-hero'
-                    : 'type-title'}"
+                    : size === 's'
+                      ? 'type-subtitle'
+                      : 'type-title'}"
             >
                 {moon.name}
             </p>
@@ -41,8 +48,8 @@ off the slot body), its name in the display face beside it — or below it in a 
             </p>
         </div>
     </div>
-    {#if large}
-        <ul class="strip grid shrink-0 grid-cols-4 gap-6 border-t-3 border-(--border) pt-8">
+    {#if size !== 's'}
+        <ul class="strip grid shrink-0 grid-cols-4 gap-6 border-t-3 border-(--border) pt-8 {large ? '' : 'optional'}">
             {#each phases as p (p.name)}
                 <li class="flex items-center gap-4">
                     <span class="type-body h-[2.2em] w-[2.2em] shrink-0">{@render disc(p.phase)}</span>
@@ -62,8 +69,9 @@ off the slot body), its name in the display face beside it — or below it in a 
     .disc {
         height: min(100%, 45cqw);
     }
-    /* A tall slot (portrait halves, a landscape Feature slot) stacks the name under the
-       disc instead, and the disc sizes to the width. */
+    /* A tall slot (a Feature slot, a portrait quarter or Full) stacks the name under the
+       disc instead, and the disc takes the width, less the room for the text below it
+       (and L's strip of phases). */
     @container (aspect-ratio < 1.1) {
         .hero {
             flex-direction: column;
@@ -73,10 +81,38 @@ off the slot body), its name in the display face beside it — or below it in a 
         }
         .disc {
             height: auto;
-            width: min(75cqw, 45cqh);
+            width: min(100cqw, calc(100cqh - 5lh));
+        }
+        .moon:has(.strip:not(.optional)) .disc {
+            width: min(100cqw, calc(100cqh - 14lh));
         }
         .strip {
             grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .strip.optional {
+            display: none;
+        }
+    }
+    /* A banner-shaped slot sets the phases beside the moon, two by two. */
+    @container (aspect-ratio > 2.5) {
+        .moon {
+            flex-direction: row;
+            align-items: center;
+        }
+        .hero {
+            flex: none;
+            height: 100%;
+        }
+        .disc {
+            height: 100%;
+        }
+        .strip {
+            flex: 1;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            border-top-width: 0;
+            border-left-width: 3px;
+            padding-top: 0;
+            padding-left: calc(var(--spacing) * 10);
         }
     }
 </style>

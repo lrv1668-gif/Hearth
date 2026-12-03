@@ -31,6 +31,35 @@ describe('allocateLines', () => {
         expect(lines.get('today')).toBeCloseTo(20 - 2 * 1.05 - 0.85 - 5.3);
     });
 
+    it('lifts a list widget to the least it renders and splits the rest between the others', () => {
+        // 16.4 lines less three headings, two gaps and Last Played's 5.3: 6.25 to share,
+        // ~3.1 each — short of the timetable's caption and first row (3.4).
+        const lines = allocateLines(['sports', 'timetable', 'last-played'], 16.4);
+        expect(lines.get('timetable')).toBe(3.4);
+        expect(lines.get('sports')).toBeCloseTo(16.4 - 3 * 1.05 - 2 * 0.85 - 5.3 - 3.4);
+    });
+
+    it('leaves out the last list widgets when the column can’t give them their least', () => {
+        // The landscape column that clipped Last Played: 5.2 lines for the two lists, 6.2 needed
+        const lines = allocateLines(['sports', 'timetable', 'last-played'], 15.3);
+        expect(lines.get('timetable')).toBe(0);
+        expect(hasRoom('timetable', lines.get('timetable')!)).toBe(false);
+        expect(hasRoom('sports', lines.get('sports')!)).toBe(true);
+        expect(hasRoom('last-played', lines.get('last-played')!)).toBe(true);
+    });
+
+    it('never overruns the column', () => {
+        const heights = (column: Parameters<typeof allocateLines>[0], total: number) => {
+            const lines = allocateLines(column, total);
+            const shown = column.filter((id) => hasRoom(id, lines.get(id)!));
+            return shown.reduce((sum, id) => sum + lines.get(id)! + 1.05, 0) + Math.max(0, shown.length - 1) * 0.85;
+        };
+        for (const total of [8, 10, 12, 15.3, 24]) {
+            expect(heights(['sports', 'timetable', 'last-played'], total)).toBeLessThanOrEqual(total + 1e-9);
+            expect(heights(['headlines', 'almanac', 'quote'], total)).toBeLessThanOrEqual(total + 1e-9);
+        }
+    });
+
     it('never hands out negative space', () => {
         expect(allocateLines(['today', 'week', 'quote'], 2).get('today')).toBe(0);
     });
@@ -59,9 +88,11 @@ describe('fitFontSize', () => {
 });
 
 describe('hasRoom', () => {
-    it('leaves out a list widget squeezed below two lines', () => {
-        expect(hasRoom('quote', 1.4)).toBe(false);
-        expect(hasRoom('quote', 2)).toBe(true);
+    it('leaves out a list widget squeezed below the least it renders', () => {
+        expect(hasRoom('today', 1.4)).toBe(false);
+        expect(hasRoom('today', 2)).toBe(true);
+        expect(hasRoom('quote', 2)).toBe(false);
+        expect(hasRoom('quote', 3)).toBe(true);
     });
 
     it('always keeps a fixed-height or empty widget', () => {

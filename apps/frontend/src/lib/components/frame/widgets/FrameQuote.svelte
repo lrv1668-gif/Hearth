@@ -1,24 +1,26 @@
 <script lang="ts">
     import { dailyQuoteStore } from '#lib/stores/DailyQuoteStore.svelte.ts';
+    import type { FrameSize } from '#lib/constants/frameTemplates.ts';
     import FitText from '../FitText.svelte';
     import FrameEmpty from '../FrameEmpty.svelte';
 
-    // M is set left; L is the slot's centrepiece, centred, and may grow to poster size.
-    let { large = false }: { large?: boolean } = $props();
+    // S and M are set left; L is the slot's centrepiece, centred, and may grow to poster size.
+    let { size }: { size: FrameSize } = $props();
+    const large = $derived(size === 'l');
 
     const quote = $derived(dailyQuoteStore.quote);
 </script>
 
 <!--
 @component
-The daily quote for a template's M or L slot: a pull quote in the display face, sized to
-fill the slot (FitText), with the author below at half its size. S slots and the free
-columns use the shared DailyQuoteView instead.
+The daily quote for a template slot: a pull quote in the display face, sized to
+fill the slot (FitText), with the author below at half its size. The free columns use
+the shared DailyQuoteView instead.
 -->
 {#if !quote}
-    <FrameEmpty text="Quote unavailable" />
+    <FrameEmpty text="Quote unavailable" small={size === 's'} />
 {:else}
-    <FitText min={32} max={large ? 150 : 84} key={quote.q} class={large ? 'text-center' : ''}>
+    <FitText min={32} max={large ? 150 : size === 'm' ? 84 : 60} key={quote.q} class={large ? 'text-center' : ''}>
         <figure class="px-[0.2em]">
             <blockquote
                 class="font-(family-name:--display-family) leading-[1.15] font-medium tracking-[-0.01em] text-balance italic"

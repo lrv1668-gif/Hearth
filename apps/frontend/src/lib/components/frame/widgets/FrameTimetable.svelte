@@ -4,6 +4,7 @@
     import { clockTime, lineKey, timetableStops, windowLabel } from '#lib/timetable.ts';
     import type { FrameSize } from '#lib/constants/frameTemplates.ts';
     import FrameEmpty from '../FrameEmpty.svelte';
+    import FitZoom from '../FitZoom.svelte';
 
     // `lines`: the line budget; `size`: the template slot's size class, omitted in the free columns.
     let { lines, size }: { lines: number; size?: FrameSize } = $props();
@@ -25,6 +26,11 @@
     const HEADING_LINES = 1.5;
     const rowLines = $derived(size === 'l' ? 5.2 : size === 'm' ? 4.1 : 2.5);
 
+    // A wide template slot sets each stop's lines in two columns.
+    let w = $state(0);
+    let h = $state(0);
+    const columns = $derived(size && h > 0 && w / h > 1.8 ? 2 : 1);
+
     const stops = $derived(timetableStops(household.trainStops, timetableStore.timetables));
     const block = $derived(timetableStore.timetables[0]);
 
@@ -36,11 +42,11 @@
         let left = lines - CAPTION_LINES;
         const out: typeof stops = [];
         for (const stop of candidates) {
-            const room = Math.floor((left - (headed ? HEADING_LINES : 0)) / rowLines);
+            const room = Math.floor((left - (headed ? HEADING_LINES : 0)) / rowLines) * columns;
             if (room < 1) break;
             const kept = stop.lines.slice(0, room);
             out.push({ ...stop, lines: kept });
-            left -= (headed ? HEADING_LINES : 0) + kept.length * rowLines;
+            left -= (headed ? HEADING_LINES : 0) + Math.ceil(kept.length / columns) * rowLines;
         }
         // Always show something: the first line of the first stop.
         if (out.length === 0 && candidates[0]) out.push({ ...candidates[0], lines: candidates[0].lines.slice(0, 1) });
@@ -63,6 +69,17 @@ predictions stay on the dashboard's Trains board.
 {:else if shown.stops.length === 0}
     <FrameEmpty text="No scheduled departures in the next two hours" {small} />
 {:else}
+    <!-- In a slot it grows to fill what the departures leave (FitZoom) -->
+    <div bind:clientWidth={w} bind:clientHeight={h} class={size ? 'h-full' : ''}>
+        {#if size}
+            <FitZoom>{@render timetable()}</FitZoom>
+        {:else}
+            {@render timetable()}
+        {/if}
+    </div>
+{/if}
+
+{#snippet timetable()}
     <div class="type-body flex flex-col">
         {#if block}
             <p class="type-label mb-[0.5em] font-semibold tracking-[0.08em] text-(--text-2) uppercase">
@@ -74,7 +91,10 @@ predictions stay on the dashboard's Trains board.
                 {#if shown.headed}
                     <h3 class="type-label mb-[0.3em] truncate font-semibold text-(--text-1)">{stop.label}</h3>
                 {/if}
-                <ul class="flex flex-col {small ? 'gap-[0.5em]' : 'gap-[1em]'}">
+                <ul
+                    class="grid gap-x-[1.5em] {small ? 'gap-y-[0.5em]' : 'gap-y-[1em]'}"
+                    style:grid-template-columns="repeat({columns}, minmax(0, 1fr))"
+                >
                     {#each stop.lines as line (lineKey(line))}
                         <li class="flex min-w-0 gap-[0.6em]">
                             <!-- The route on a solid --block tab, like the Sports card's teams. -->
@@ -101,4 +121,4 @@ predictions stay on the dashboard's Trains board.
             </section>
         {/each}
     </div>
-{/if}
+{/snippet}

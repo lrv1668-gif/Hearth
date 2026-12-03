@@ -13,6 +13,10 @@
     // Wikipedia credit, with the space above it, takes about 1.4.
     const ITEM_LINES = 4.4;
     const CREDIT_LINES = 1.4;
+    // Under a lead, a listed event (year and two lines of text, with its gap) is ~3.6
+    // lines, and the rule above them about one.
+    const LISTED_LINES = 3.6;
+    const RULE_LINES = 1;
     // M and L lead with one event in the display face; it takes this share of the slot.
     const LEAD_SHARE = $derived(size === 'l' ? 0.55 : 0.5);
 
@@ -23,7 +27,7 @@
             ? events.slice(0, Math.min(3, itemsThatFit(lines - CREDIT_LINES, ITEM_LINES)))
             : events.slice(
                   1,
-                  1 + Math.min(4, itemsThatFit((lines - CREDIT_LINES) * (1 - LEAD_SHARE), ITEM_LINES - 1.2))
+                  1 + Math.min(4, itemsThatFit((lines - CREDIT_LINES) * (1 - LEAD_SHARE) - RULE_LINES, LISTED_LINES))
               )
     );
 </script>
@@ -48,7 +52,8 @@ text is CC BY-SA, so every size carries the credit.
          takes its content's height (the section's height includes the kicker). -->
     <div class="flex flex-col {size ? 'h-full' : ''}">
         {#if lead}
-            <div class="min-h-0" style:flex-basis="{LEAD_SHARE * 100}%">
+            <!-- The lead starts at its share and grows into whatever the list leaves -->
+            <div class="min-h-0" style:flex="1 1 {LEAD_SHARE * 100}%">
                 <FitText min={30} max={size === 'l' ? 96 : 64} key={lead.text}>
                     <p
                         class="font-(family-name:--display-family) text-[1.6em] leading-none font-semibold text-(--accent) tabular-nums"
