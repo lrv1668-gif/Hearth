@@ -8,13 +8,16 @@
         pinned?: boolean;
         /** Stacks the question over the buttons, for a thumbnail-sized space. */
         compact?: boolean;
+        /** How many photos are going; more than one asks about them all. */
+        count?: number;
         ondelete: () => Promise<void> | void;
         oncancel: () => void;
     }
 
-    let { pinned = false, compact = false, ondelete, oncancel }: Props = $props();
+    let { pinned = false, compact = false, count = 1, ondelete, oncancel }: Props = $props();
 
     let busy = $state(false);
+    const what = $derived(count === 1 ? 'this photo' : `${count} photos`);
 
     async function confirm() {
         busy = true;
@@ -28,20 +31,20 @@
 
 <!--
 @component
-The second step before an upload is deleted for good: "Delete this photo?" with Delete
+The second step before uploads are deleted for good: "Delete this photo?" (or "Delete 5 photos?") with Delete
 and Cancel (focused first, so a stray Enter keeps the photo).
 -->
 <div
     role="alertdialog"
-    aria-label="Delete this photo?"
+    aria-label="Delete {what}?"
     class="flex gap-2 {compact ? 'flex-col items-center text-center' : 'flex-wrap items-center justify-between'}"
 >
     <div class="min-w-0">
-        <p class="type-label font-semibold text-(--text-1)">{compact ? 'Delete?' : 'Delete this photo?'}</p>
+        <p class="type-label font-semibold text-(--text-1)">{compact ? 'Delete?' : `Delete ${what}?`}</p>
         {#if !compact}
             <p class="type-caption text-(--text-2)">
                 {pinned
-                    ? 'It’s on the frame now, which goes back to its schedule. This can’t be undone.'
+                    ? `${count === 1 ? 'It’s' : 'One is'} on the frame now, which goes back to its schedule. This can’t be undone.`
                     : 'This can’t be undone.'}
             </p>
         {/if}
