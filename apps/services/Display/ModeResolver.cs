@@ -39,7 +39,8 @@ public static class ModeResolver
         var interval = TimeSpan.FromMinutes(rule.RotateMinutes!.Value);
         var held = QuietHours.Holding(quiet, now, zone);
         var at = held is { } q ? (q.Start > start ? q.Start : start) : now;
-        var step = (long)((at - start) / interval);
+        // Never before the window's start, even where a DST change bends the wall clock
+        var step = Math.Max(0, (long)((at - start) / interval));
         var mode = rule.Modes[(int)(step % rule.Modes.Count)];
         return (mode, held?.End ?? start + interval * (step + 1));
     }
@@ -65,27 +66,53 @@ public static class ModeResolver
             || (rule.StartsOn(local.AddDays(-1).DayOfWeek) && time < end);
     }
 
-    /// <summary>The next rule start or end after <paramref name="now"/> within a week, or null with no rules.</summary>
+    /// <summary>
+    /// The first rule start or end after <paramref name="now"/>, within a week, at which what the
+    /// schedule shows changes — or null if it doesn't. Edges that change nothing are skipped: a rule
+    /// shadowed by one above it, a rule handing over to another showing the same mode, a rule
+    /// showing the default mode.
+    /// </summary>
     public static DateTimeOffset? NextBoundary(ModeSchedule schedule, DateTimeOffset now, TimeZoneInfo zone)
     {
         var today = TimeZoneInfo.ConvertTime(now, zone).Date;
-        DateTimeOffset? next = null;
+        var edges = new SortedSet<DateTimeOffset>();
         for (var offset = -1; offset <= 7; offset++)
         {
             var day = today.AddDays(offset);
             foreach (var rule in schedule.Rules.Where(r => r.StartsOn(day.DayOfWeek)))
             {
-                var start = day + rule.StartTime.ToTimeSpan();
-                var end = rule.EndTime > rule.StartTime ? day + rule.EndTime.ToTimeSpan()
-                    : day.AddDays(1) + rule.EndTime.ToTimeSpan();
+                // Equal times hold the whole calendar day (see Holds), so their edges are midnights
+                var (start, end) = rule.StartTime == rule.EndTime
+                    ? (day, day.AddDays(1))
+                    : (day + rule.StartTime.ToTimeSpan(),
+                       (rule.EndTime > rule.StartTime ? day : day.AddDays(1)) + rule.EndTime.ToTimeSpan());
                 foreach (var local in new[] { start, end })
                 {
                     var at = ToInstant(local, zone);
-                    if (at > now && (next is null || at < next)) next = at;
+                    if (at > now) edges.Add(at);
                 }
             }
         }
-        return next;
+
+        var showing = Showing(schedule, TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        return edges.Cast<DateTimeOffset?>().FirstOrDefault(at =>
+            Showing(schedule, TimeZoneInfo.ConvertTime(at!.Value, zone).DateTime) != showing);
+    }
+
+    /// <summary>
+    /// What the schedule shows at <paramref name="local"/>, for spotting a change: a plain rule or
+    /// the default by its mode, a rotating rule by itself and its window, since a new window
+    /// starts the rotation over.
+    /// </summary>
+    private static (string? Mode, int? Rule, DateTime? Window) Showing(ModeSchedule schedule, DateTime local)
+    {
+        for (var r = 0; r < schedule.Rules.Count; r++)
+        {
+            var rule = schedule.Rules[r];
+            if (!Holds(rule, local)) continue;
+            return rule.Rotates ? (null, r, WindowStart(rule, local)) : (rule.Mode, null, null);
+        }
+        return (schedule.DefaultMode, null, null);
     }
 
     private const int MinutesPerDay = 24 * 60;
@@ -129,11 +156,22 @@ public static class ModeResolver
 
     private static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
 
-    /// <summary>A household wall-clock time as an instant; a time skipped by DST moves past the gap.</summary>
+    /// <summary>
+    /// A household wall-clock time as an instant. A time skipped by DST becomes the end of the gap
+    /// (the first moment the clock is past it); a time the clocks pass twice is the first of the two.
+    /// </summary>
     internal static DateTimeOffset ToInstant(DateTime local, TimeZoneInfo zone)
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        while (zone.IsInvalidTime(unspecified)) unspecified = unspecified.AddMinutes(30);
-        return new DateTimeOffset(unspecified, zone.GetUtcOffset(unspecified));
+        if (zone.IsInvalidTime(unspecified))
+        {
+            // Gaps fall on whole minutes; step to the first wall-clock minute that exists
+            unspecified = unspecified.AddTicks(-(unspecified.Ticks % TimeSpan.TicksPerMinute));
+            while (zone.IsInvalidTime(unspecified)) unspecified = unspecified.AddMinutes(1);
+        }
+        var offset = zone.IsAmbiguousTime(unspecified)
+            ? zone.GetAmbiguousTimeOffsets(unspecified).Max()
+            : zone.GetUtcOffset(unspecified);
+        return new DateTimeOffset(unspecified, offset);
     }
 }

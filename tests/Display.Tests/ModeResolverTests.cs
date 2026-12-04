@@ -80,6 +80,83 @@ public sealed class ModeResolverTests
     }
 
     [Fact]
+    public void Resolve_EqualTimesAwayFromMidnight_EndsAtMidnight()
+    {
+        // 08:00–08:00 holds the calendar day, so it hands back to the default at midnight, not 08:00
+        var allMonday = new ModeSchedule(FrameModes.Ambient, [new ModeRule(FrameModes.Night, ["mon"], "08:00", "08:00")]);
+        var tuesday = Mon(0).AddDays(1);
+
+        Assert.Equal(new ResolvedMode(FrameModes.Night, "schedule", tuesday), ModeResolver.Resolve(allMonday, null, Mon(1), Utc));
+        Assert.Equal(new ResolvedMode(FrameModes.Night, "schedule", tuesday), ModeResolver.Resolve(allMonday, null, Mon(23, 30), Utc));
+    }
+
+    [Fact]
+    public void Resolve_ShadowedRule_ItsEdgesAreNotChanges()
+    {
+        var mornings = new ModeRule(FrameModes.Night, ["mon"], "06:00", "12:00");
+        var shadowed = new ModeRule(FrameModes.Daily, ["mon"], "08:00", "09:00");
+        var schedule = new ModeSchedule(FrameModes.Ambient, [mornings, shadowed]);
+
+        Assert.Equal(new ResolvedMode(FrameModes.Night, "schedule", Mon(12)), ModeResolver.Resolve(schedule, null, Mon(7), Utc));
+    }
+
+    [Fact]
+    public void Resolve_RuleShowingTheDefaultMode_IsNotAChange()
+    {
+        var schedule = new ModeSchedule(FrameModes.Ambient, [new ModeRule(FrameModes.Ambient, ["mon"], "12:00", "14:00")]);
+
+        Assert.Equal(new ResolvedMode(FrameModes.Ambient, "default", null), ModeResolver.Resolve(schedule, null, Mon(10), Utc));
+    }
+
+    [Fact]
+    public void Resolve_SameModeEveryDayAllDay_NeverChanges()
+    {
+        var schedule = new ModeSchedule(FrameModes.Ambient,
+            [new ModeRule(FrameModes.Photo, [.. ModeRule.DayIds], "00:00", "00:00")]);
+
+        Assert.Equal(new ResolvedMode(FrameModes.Photo, "schedule", null), ModeResolver.Resolve(schedule, null, Mon(10), Utc));
+    }
+
+    [Fact]
+    public void Resolve_RotatingAllDayRuleOnConsecutiveDays_StartsOverAtMidnight()
+    {
+        // Steps every 16 h 40 min: Mon 16:40 is the second step, and Tuesday's window starts over before the third
+        var schedule = new ModeSchedule(FrameModes.Ambient,
+            [new ModeRule(FrameModes.Daily, ["mon", "tue"], "00:00", "00:00", [FrameModes.Weather], 1000)]);
+
+        Assert.Equal(new ResolvedMode(FrameModes.Weather, "schedule", Mon(0).AddDays(1)),
+            ModeResolver.Resolve(schedule, null, Mon(20), Utc));
+    }
+
+    private static readonly TimeZoneInfo NewYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+    private static readonly string[] ThreeSteps = [FrameModes.Weather, FrameModes.Night];
+
+    [Fact]
+    public void Resolve_RotatingRuleStartingInTheSpringGap_StartsWhenTheGapEnds()
+    {
+        // Sunday 8 March 2026: New York's clocks skip 02:00–03:00, so a 02:15 start begins at 03:00
+        var schedule = new ModeSchedule(FrameModes.Ambient,
+            [new ModeRule(FrameModes.Daily, ["sun"], "02:15", "05:00", ThreeSteps, 5)]);
+        var now = new DateTimeOffset(2026, 3, 8, 3, 5, 0, TimeSpan.FromHours(-4));
+
+        Assert.Equal(new ResolvedMode(FrameModes.Weather, "schedule", now.AddMinutes(5)),
+            ModeResolver.Resolve(schedule, null, now, NewYork));
+    }
+
+    [Fact]
+    public void Resolve_RotatingRuleStartingInTheRepeatedHour_CountsFromTheFirstPass()
+    {
+        // Sunday 1 November 2026: New York's clocks go 02:00 EDT → 01:00 EST, passing 01:30 twice
+        var schedule = new ModeSchedule(FrameModes.Ambient,
+            [new ModeRule(FrameModes.Daily, ["sun"], "01:30", "04:00", ThreeSteps, 5)]);
+        var now = new DateTimeOffset(2026, 11, 1, 1, 40, 0, TimeSpan.FromHours(-4));
+
+        Assert.Equal(new ResolvedMode(FrameModes.Night, "schedule", now.AddMinutes(5)),
+            ModeResolver.Resolve(schedule, null, now, NewYork));
+    }
+
+    [Fact]
     public void Resolve_OverlappingRules_FirstWins()
     {
         var both = new ModeSchedule(FrameModes.Ambient, [Mornings, Mornings with { Mode = FrameModes.Countdown }]);
