@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
     checkPhotoFiles,
     isGroupPicked,
+    isUnpicked,
     photoAlt,
+    photoUsage,
     photoQuery,
     pickPhotoIn,
     toggleGroup,
@@ -122,5 +124,25 @@ describe('photo groups', () => {
     it('adds the missing photos, or removes them all when the group is already picked', () => {
         expect(toggleGroup(['a', 'c'], group)).toEqual(['a', 'c', 'b']);
         expect(toggleGroup(['a', 'b', 'c'], group)).toEqual(['c']);
+    });
+});
+
+describe('photoUsage', () => {
+    const groups = [
+        { id: 'g1', name: 'Winter', photo_ids: ['a', 'b'] },
+        { id: 'g2', name: 'Family', photo_ids: ['b'] },
+    ];
+
+    it('marks the pin, Photo mode picks and groups for each upload', () => {
+        const usage = photoUsage(['a', 'b', 'c'], 'c', ['a'], groups);
+        expect(usage.get('a')).toEqual({ pinned: false, inPhotoMode: true, groups: ['Winter'] });
+        expect(usage.get('b')).toEqual({ pinned: false, inPhotoMode: false, groups: ['Winter', 'Family'] });
+        expect(usage.get('c')).toEqual({ pinned: true, inPhotoMode: false, groups: [] });
+    });
+
+    it('counts an upload nothing picks as unpicked', () => {
+        const usage = photoUsage(['a', 'b', 'c', 'd'], 'c', ['a'], groups);
+        expect(['a', 'b', 'c', 'd'].filter((id) => isUnpicked(usage.get(id)))).toEqual(['d']);
+        expect(isUnpicked(undefined)).toBe(true);
     });
 });

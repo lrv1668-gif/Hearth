@@ -72,6 +72,36 @@ export function toggleGroup(picked: readonly string[], group: PhotoGroup): strin
     return [...picked, ...group.photo_ids.filter((id) => !picked.includes(id))];
 }
 
+/** Where an upload is used: shown now by "Show on frame", picked for Photo mode, or in groups. */
+export interface PhotoUsage {
+    pinned: boolean;
+    inPhotoMode: boolean;
+    groups: string[];
+}
+
+/** What uses each upload, keyed by id. */
+export function photoUsage(
+    ids: readonly string[],
+    pinnedId: string | null,
+    photoModeIds: readonly string[],
+    groups: readonly PhotoGroup[]
+): Map<string, PhotoUsage> {
+    const usage = new Map<string, PhotoUsage>();
+    for (const id of ids) {
+        usage.set(id, {
+            pinned: id === pinnedId,
+            inPhotoMode: photoModeIds.includes(id),
+            groups: groups.filter((g) => g.photo_ids.includes(id)).map((g) => g.name),
+        });
+    }
+    return usage;
+}
+
+/** Nothing picks this upload out — though Ambient may still show it when it draws from uploads. */
+export function isUnpicked(u: PhotoUsage | undefined): boolean {
+    return !u || (!u.pinned && !u.inPhotoMode && u.groups.length === 0);
+}
+
 /** /frame's ?photo= param (a JSON Photo — the one Display holds, passed by its panel
  *  render and Settings' preview), or null when it's missing or malformed. The URL must
  *  be same-origin or Unsplash's CDN, so the renderer can't be pointed anywhere else. */
