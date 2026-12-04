@@ -294,7 +294,7 @@ services:
     dozzle:
         <<: *defaults
         profiles: [logs]
-        image: amir20/dozzle:v11.5.0
+        image: amir20/dozzle:v11.6.0
         healthcheck:
             <<: *probe
             test: ["CMD", "/dozzle", "healthcheck"]

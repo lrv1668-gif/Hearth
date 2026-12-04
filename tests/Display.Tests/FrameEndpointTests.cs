@@ -81,6 +81,21 @@ public sealed class FrameEndpointTests : IDisposable
         Assert.True(_renderer.RequestCount > count, "expected another render");
     }
 
+    /// <summary>
+    /// Moves the fake clock on by <paramref name="by"/> and waits for the loop's next render. If
+    /// the loop read the clock just before the move and set its timer just after, the timer runs
+    /// from the moved clock; moving on by <paramref name="by"/> once more always reaches it.
+    /// </summary>
+    private async Task AdvanceToRender(TimeSpan by, int count)
+    {
+        for (var attempt = 0; attempt < 3 && _renderer.RequestCount <= count; attempt++)
+        {
+            _clock.Advance(by);
+            for (var i = 0; i < 50 && _renderer.RequestCount <= count; i++) await Task.Delay(20);
+        }
+        Assert.True(_renderer.RequestCount > count, "expected another render");
+    }
+
     [Fact]
     public async Task GetFrame_FirstRender_ReturnsThePngWithAnETag()
     {
@@ -232,9 +247,7 @@ public sealed class FrameEndpointTests : IDisposable
         await Frame();
         var renders = _renderer.RequestCount;
 
-        _clock.Advance(FrameRenderService.FlatInterval);
-
-        await RendersSince(renders);
+        await AdvanceToRender(FrameRenderService.FlatInterval, renders);
     }
 
     [Fact]
@@ -418,8 +431,7 @@ public sealed class FrameEndpointTests : IDisposable
         _photos.ResponseJson = Unsplash("s2");
         var renders = _renderer.RequestCount;
 
-        _clock.Advance(FrameRenderService.FlatInterval);
-        await RendersSince(renders);
+        await AdvanceToRender(FrameRenderService.FlatInterval, renders);
 
         Assert.Contains("\"id\":\"s1\"", RenderedPhoto);
     }
@@ -446,8 +458,7 @@ public sealed class FrameEndpointTests : IDisposable
         _photos.ResponseJson = Unsplash("s2");
         var renders = _renderer.RequestCount;
 
-        _clock.Advance(TimeSpan.FromHours(12)); // midnight in the test's UTC home
-        await RendersSince(renders);
+        await AdvanceToRender(TimeSpan.FromHours(12), renders); // midnight in the test's UTC home
 
         Assert.Contains("\"id\":\"s2\"", RenderedPhoto);
     }
@@ -462,8 +473,7 @@ public sealed class FrameEndpointTests : IDisposable
         var picks = PhotoPicks;
         var renders = _renderer.RequestCount;
 
-        _clock.Advance(FrameRenderService.FlatInterval);
-        await RendersSince(renders);
+        await AdvanceToRender(FrameRenderService.FlatInterval, renders);
 
         Assert.Equal(picks, PhotoPicks);
         Assert.DoesNotContain("photo=", RenderQuery);
