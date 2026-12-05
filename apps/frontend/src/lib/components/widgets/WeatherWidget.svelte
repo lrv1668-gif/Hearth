@@ -6,7 +6,8 @@
     import { rainChance } from '#lib/frame/sky.ts';
     import Skeleton from '#lib/components/Skeleton.svelte';
 
-    function formatSunTime(iso: string): string {
+    // Sunrise, sunset and the fetch time, e.g. "6:42 AM".
+    function formatTime(iso: string): string {
         return new Date(iso).toLocaleTimeString('en-US', {
             hour: 'numeric',
             minute: '2-digit',
@@ -34,12 +35,17 @@
     <div class="space-y-3">
         <div class="flex items-center gap-3">
             <WeatherIcon class="icon-lg flex-shrink-0 text-(--accent)" />
-            <div>
+            <div class="min-w-0 flex-1">
                 <span class="type-display font-semibold text-(--text-1)">
                     {Math.round(weatherStore.current.temperature)}°{weatherStore.current.temperature_unit}
                 </span>
                 <span class="type-body ml-2 text-(--text-2)">{weatherStore.current.description}</span>
             </div>
+            {#if weatherStore.current.fetched_at}
+                <span class="type-caption shrink-0 self-start text-(--text-2)">
+                    Updated {formatTime(weatherStore.current.fetched_at)}
+                </span>
+            {/if}
         </div>
 
         {#if weatherStore.alerts.length > 0}
@@ -92,10 +98,10 @@
             <div class="type-label flex items-center gap-2 text-(--text-2)">
                 {#if weatherStore.forecast[0]?.sunrise}
                     <span class="flex items-center gap-1 border-r border-r-(--border) pr-2">
-                        <Sunrise class="icon-sm text-(--text-3)" />{formatSunTime(weatherStore.forecast[0].sunrise)}
+                        <Sunrise class="icon-sm text-(--text-3)" />{formatTime(weatherStore.forecast[0].sunrise)}
                     </span>
                     <span class="flex items-center gap-1 border-r border-r-(--border) pr-2">
-                        <Sunset class="icon-sm text-(--text-3)" />{formatSunTime(weatherStore.forecast[0].sunset)}
+                        <Sunset class="icon-sm text-(--text-3)" />{formatTime(weatherStore.forecast[0].sunset)}
                     </span>
                 {/if}
                 {#if weatherStore.current.uv_index != null}

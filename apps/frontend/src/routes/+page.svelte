@@ -22,14 +22,13 @@
     import WidgetContainer from '#lib/components/widgets/WidgetContainer.svelte';
     import EventDetailModal from '#lib/components/modals/EventDetailModal.svelte';
     import DashboardHeader from '#lib/components/DashboardHeader.svelte';
-    import DashboardFooter from '#lib/components/DashboardFooter.svelte';
     import { settings } from '#lib/stores/SettingsStore.svelte.ts';
     import type { AllWidgetId } from '#lib/constants/widgets.ts';
     import { MediaQuery } from 'svelte/reactivity';
     import NowPlayingWidget from '#lib/components/widgets/NowPlayingWidget.svelte';
     import InlineMessage from '#lib/components/ui/InlineMessage.svelte';
 
-    // Loaded here rather than in WeatherWidget: the header, footer and day arc read it too.
+    // Loaded here rather than in WeatherWidget: the header and day arc read it too.
     onMount(() => {
         loadWeather();
         return poll(loadWeather, 30 * MINUTE);
@@ -44,7 +43,7 @@
     let editingTask = $state<Task | null>(null);
     let selectedEvent = $state<CalendarItem | null>(null);
 
-    // Matches Tailwind's `lg` — the breakpoint the nav, footer and layout padding switch at.
+    // Matches Tailwind's `lg` — the breakpoint the nav and layout padding switch at.
     const isWide = new MediaQuery('(min-width: 1024px)');
 
     function openEditTask(task: Task) {
@@ -178,8 +177,6 @@
             {/if}
         </div>
     </main>
-
-    <DashboardFooter class="mt-auto" />
 </div>
 
 <TaskModal
