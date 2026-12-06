@@ -60,6 +60,19 @@ public sealed class UploadStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsync_PngClaimingHugeDimensions_IsRejectedBeforeDecoding()
+    {
+        var store = MakeStore();
+
+        // A few hundred bytes that would decode to 20000×20000 (1.6 GB) at full size
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => store.SaveAsync(FormFile(PngHeader(20_000, 20_000))));
+
+        Assert.Contains("too large", ex.Message);
+        Assert.Empty(store.List());
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data.Path, "uploads")));
+    }
+
+    [Fact]
     public void Constructor_TornCaptionsFile_StartsEmptyAndKeepsIt()
     {
         var path = Path.Combine(_data.Path, "captions.json");
@@ -100,6 +113,34 @@ public sealed class UploadStoreTests : IDisposable
             0x00, 0x00, 0x00, 0x00,                         // no next IFD
         ];
         return [.. jpeg[..2], .. app1, .. jpeg[2..]];
+    }
+
+    /// <summary>A PNG whose header claims <paramref name="width"/>×<paramref name="height"/>, with one tiny
+    /// image-data chunk — enough for a codec to read the size, nowhere near enough pixels.</summary>
+    private static byte[] PngHeader(int width, int height)
+    {
+        static byte[] Chunk(string type, byte[] data)
+        {
+            var body = (byte[])[.. System.Text.Encoding.ASCII.GetBytes(type), .. data];
+            return [.. BigEndian((uint)data.Length), .. body, .. BigEndian(Crc32(body))];
+        }
+        static byte[] BigEndian(uint v) => [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v];
+        static uint Crc32(byte[] bytes)
+        {
+            var crc = 0xFFFFFFFFu;
+            foreach (var b in bytes)
+            {
+                crc ^= b;
+                for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+            }
+            return ~crc;
+        }
+
+        // 8-bit RGB, no interlace
+        byte[] ihdr = [.. BigEndian((uint)width), .. BigEndian((uint)height), 8, 2, 0, 0, 0];
+        byte[] idat = [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]; // an empty zlib stream
+        return [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                .. Chunk("IHDR", ihdr), .. Chunk("IDAT", idat), .. Chunk("IEND", [])];
     }
 
     private static FormFile FormFile(byte[] bytes) =>

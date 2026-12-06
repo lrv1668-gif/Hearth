@@ -14,8 +14,8 @@ public sealed class RecurrenceTests
     public void ComputeNextDue_SimpleUnits_AddsExpectedInterval(
         string current, string unit, int interval, string expected)
     {
-        var result = TaskStore.ComputeNextDue(DateTime.Parse(current), unit, interval, null);
-        Assert.Equal(DateTime.Parse(expected), result);
+        var result = TaskStore.ComputeNextDue(DateTime.Parse(current, CultureInfo.InvariantCulture), unit, interval, null);
+        Assert.Equal(DateTime.Parse(expected, CultureInfo.InvariantCulture), result);
     }
 
     [Fact]

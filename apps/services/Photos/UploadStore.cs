@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace Photos;
 
-public sealed class UploadStore
+public sealed class UploadStore : IDisposable
 {
     private static readonly HashSet<string> AllowedExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
@@ -12,6 +12,12 @@ public sealed class UploadStore
     private const int FullMaxDim  = 2560;
     private const int ThumbMaxDim = 400;
     private const int WebpQuality = 85;
+    /// <summary>
+    /// The most pixels an upload may decode to (~160 MB as RGBA). A JPEG decodes scaled down,
+    /// so only a huge one hits this; a PNG or WebP decodes at full size, and a small file can
+    /// claim enormous dimensions — enough to exhaust a Raspberry Pi's memory.
+    /// </summary>
+    public const long MaxDecodedPixels = 40_000_000;
 
     private readonly string _uploadsDir;
     private readonly string _captionsPath;
@@ -22,6 +28,8 @@ public sealed class UploadStore
     private readonly ConcurrentDictionary<string, byte> _saving = new();
     // A caption edit and a delete of the same photo don't interleave (a delete would come back)
     private readonly Lock _editLock = new();
+    // One upload decodes at a time: a batch's full-size bitmaps at once could exhaust a Pi's memory
+    private readonly SemaphoreSlim _decodeGate = new(1, 1);
 
     public UploadStore(IConfiguration config, ILogger<UploadStore> logger)
     {
@@ -46,6 +54,19 @@ public sealed class UploadStore
     public bool IsAllowedExtension(string ext) => AllowedExtensions.Contains(ext);
 
     public async Task<UploadedPhoto?> SaveAsync(IFormFile file)
+    {
+        await _decodeGate.WaitAsync();
+        try
+        {
+            return await SaveOneAsync(file);
+        }
+        finally
+        {
+            _decodeGate.Release();
+        }
+    }
+
+    private async Task<UploadedPhoto?> SaveOneAsync(IFormFile file)
     {
         byte[] bytes;
         await using (var stream = file.OpenReadStream())
@@ -84,6 +105,8 @@ public sealed class UploadStore
             _saving.TryRemove(id, out _);
         }
     }
+
+    public void Dispose() => _decodeGate.Dispose();
 
     public IReadOnlyCollection<UploadedPhoto> List() => _index.Values.ToList();
 
@@ -144,7 +167,8 @@ public sealed class UploadStore
     /// Decodes upright and no bigger than it needs to be: JPEGs decode at the smallest size
     /// that still covers <see cref="FullMaxDim"/> (a 48 MP photo is ~190 MB at full size),
     /// and the EXIF orientation is applied — the WebP re-encode drops it, so a phone's
-    /// portrait shot would otherwise be stored on its side.
+    /// portrait shot would otherwise be stored on its side. Throws <see cref="InvalidDataException"/>
+    /// past <see cref="MaxDecodedPixels"/>.
     /// </summary>
     private static SKBitmap? Decode(byte[] bytes)
     {
@@ -153,6 +177,9 @@ public sealed class UploadStore
         if (codec is null) return null;
 
         var size = DecodeSize(codec);
+        if ((long)size.Width * size.Height > MaxDecodedPixels)
+            throw new InvalidDataException(
+                $"Image is too large ({codec.Info.Width}×{codec.Info.Height}); the limit is {MaxDecodedPixels / 1_000_000} megapixels.");
         var decoded = SKBitmap.Decode(codec, codec.Info.WithSize(size.Width, size.Height));
         if (decoded is null) return null;
 

@@ -22,7 +22,7 @@ public sealed class TrainsFetcherTests
                  "trip": {"route": {"route_type": ROUTE_TYPE, "route_short_name": "15", "route_long_name": "Federal Blvd"}}}
             ]}]}
             """;
-        var fetcher = MakeFetcher(template.Replace("ROUTE_TYPE", routeType.ToString()));
+        var fetcher = MakeFetcher(template.Replace("ROUTE_TYPE", routeType.ToString(CultureInfo.InvariantCulture)));
 
         var result = await fetcher.FetchAsync("key", "stop-key");
 

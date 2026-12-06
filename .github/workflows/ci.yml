@@ -11,6 +11,10 @@ on:
   # every stack, so required checks report as passed instead of staying pending
   pull_request:
 
+# Read-only by default; publish-images asks for packages: write itself
+permissions:
+  contents: read
+
 # A new push to a PR cancels its older run. On main, runs never cancel mid-publish;
 # a queued run is replaced by a newer one, so a burst of merges publishes only the last
 concurrency:
@@ -29,6 +33,7 @@ jobs:
       backend: ${{ github.event_name == 'push' || steps.filter.outputs.backend == 'true' }}
       frontend: ${{ github.event_name == 'push' || steps.filter.outputs.frontend == 'true' }}
       renderer: ${{ github.event_name == 'push' || steps.filter.outputs.renderer == 'true' }}
+      infra: ${{ github.event_name == 'push' || steps.filter.outputs.infra == 'true' }}
     steps:
       # On PRs the filter reads the changed files from the API, so no checkout
       - name: Filter paths
@@ -53,6 +58,9 @@ jobs:
             renderer:
               - *workflow
               - apps/renderer/**
+            infra:
+              - *workflow
+              - infra/**
 
   backend-tests:
     name: Backend build & test
@@ -75,6 +83,8 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # Also the dependency audit: NuGetAudit (Directory.Build.props) fails the restore on a
+      # high or critical advisory in any package, transitive ones included
       - name: Restore
         run: dotnet restore Hearth.slnx
 
@@ -83,40 +93,6 @@ jobs:
 
       - name: Test
         run: dotnet test Hearth.slnx --no-build -c Release --verbosity normal
-
-  # Its own job so the advisory lookup runs beside the tests rather than after them
-  backend-audit:
-    name: Backend dependency audit
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.0.x
-
-      - name: Cache NuGet packages
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Restore
-        run: dotnet restore Hearth.slnx
-
-      - name: Check for vulnerable NuGet packages
-        run: |
-          output=$(dotnet list Hearth.slnx package --vulnerable --include-transitive 2>&1)
-          echo "$output"
-          if echo "$output" | grep -qi "has the following vulnerable packages"; then
-            echo "::error::Vulnerable NuGet packages detected — see output above"
-            exit 1
-          fi
 
   frontend-checks:
     name: Frontend build & typecheck
@@ -135,7 +111,8 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          # The runtime image's major (node:<major>-alpine in apps/frontend/Dockerfile)
+          node-version-file: apps/frontend/.nvmrc
           cache: npm
           cache-dependency-path: apps/frontend/package-lock.json
 
@@ -188,7 +165,8 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          # The Node that ships in the Playwright runtime image (apps/renderer/Dockerfile)
+          node-version-file: apps/renderer/.nvmrc
           cache: npm
           cache-dependency-path: apps/renderer/package-lock.json
 
@@ -205,11 +183,78 @@ jobs:
         run: npm audit --audit-level=high
         timeout-minutes: 3
 
+  # Compose, Caddy and the host scripts: a typo here would otherwise only show on a host
+  infra-checks:
+    name: Infra config checks
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The logs profile too, or Dozzle and its socket proxy go unchecked
+      - name: Validate Compose files
+        run: |
+          docker compose -f docker-compose.yml --profile logs config --quiet
+          docker compose --profile logs config --quiet
+
+      # The same image tag as the caddy service in docker-compose.yml
+      - name: Validate Caddyfile
+        run: |
+          image=$(docker compose -f docker-compose.yml config --format json | jq -r .services.caddy.image)
+          docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: ShellCheck deploy scripts
+        run: shellcheck deploy/*.sh
+
+  # PRs build each touched stack's image (amd64 only, never pushed), so a Dockerfile break
+  # shows up before merge rather than in publish-images. One backend service stands in for
+  # all of them — they share apps/services/Dockerfile; Photos pulls in SkiaSharp's natives.
+  build-images:
+    name: Build ${{ matrix.service }} image
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { service: photos, project: Photos, stack: backend, context: apps/services }
+          - { service: frontend, stack: frontend, context: apps/frontend }
+          - { service: renderer, stack: renderer, context: apps/renderer }
+    steps:
+      - name: Checkout
+        if: needs.changes.outputs[matrix.stack] == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Buildx
+        if: needs.changes.outputs[matrix.stack] == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Reads the cache publish-images writes on main; writes none of its own
+      - name: Build
+        if: needs.changes.outputs[matrix.stack] == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          build-args: |
+            SERVICE=${{ matrix.project }}
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+
   publish-images:
     name: Publish ${{ matrix.service }} image
     # Only main, and only once the tests pass — a deployed host pulls :latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [backend-tests, backend-audit, frontend-checks, renderer-tests]
+    needs: [backend-tests, frontend-checks, renderer-tests, infra-checks]
     runs-on: ubuntu-latest
     permissions:
       contents: read

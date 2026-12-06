@@ -146,7 +146,7 @@ public sealed class GoogleCalendarProvider(
         throw new InvalidOperationException("Google refused to refresh the access token; reconnect Google Calendar.");
     }
 
-    private async Task<List<CalendarItem>> FetchCalendarEventsAsync(
+    private static async Task<List<CalendarItem>> FetchCalendarEventsAsync(
         BaseClientService.Initializer initializer,
         DateTimeOffset from,
         DateTimeOffset to,
@@ -171,7 +171,7 @@ public sealed class GoogleCalendarProvider(
         return MapCalendarEvents(allItems);
     }
 
-    private async Task<List<CalendarItem>> FetchGoogleTasksAsync(
+    private static async Task<List<CalendarItem>> FetchGoogleTasksAsync(
         BaseClientService.Initializer initializer,
         DateTimeOffset from,
         DateTimeOffset to,

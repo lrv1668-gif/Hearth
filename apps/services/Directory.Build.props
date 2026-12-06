@@ -3,5 +3,23 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The build is warning-free: keep it that way, with the SDK's recommended analyzers on -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Rules that don't pay their way here. Kept in this file, not .editorconfig, because the
+         Docker build's context is apps/services and copies only these props.
+         CA1848/CA1873: LoggerMessage source generators and guarding log arguments — speed-ups
+           that matter at log volumes Hearth never reaches.
+         CA1859: concrete return types for speed — readability wins in the small JSON parsers.
+         CA1725: parameter names matching the base's (cancellationToken) — `ct` is the house name.
+         CA1716: names that are keywords in other .NET languages (VB's `To`). -->
+    <NoWarn>$(NoWarn);CA1848;CA1873;CA1859;CA1725;CA1716</NoWarn>
+    <!-- Restore checks every package, transitive ones included, against GitHub's advisories;
+         a high or critical one fails the build (NU1903/NU1904 become errors above) -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>high</NuGetAuditLevel>
+    <!-- Except NU1900, the advisory source being unreachable: an offline build isn't a vulnerability -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
   </PropertyGroup>
 </Project>

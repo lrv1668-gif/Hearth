@@ -10,6 +10,17 @@ x-defaults: &defaults
         options:
             max-size: "10m"
             max-file: "3"
+    # Nothing here needs root powers: no Linux capabilities (a container's root keeps
+    # binding ports below 1024 regardless), and no setuid route back to them
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+# The .NET services write only to their /data volume: the rest of the filesystem is
+# read-only, with a small /tmp for the runtime's own scratch files
+x-readonly: &readonly
+    read_only: true
+    tmpfs:
+        - /tmp:size=64m
 
 # Health check timing for the .NET services, whose chiseled images have no shell or
 # curl: each one probes itself with `/app/service --health /<prefix>/health`
@@ -26,7 +37,7 @@ x-probe: &probe
 # HEARTH_IMAGE_PREFIX to the registry CI pushes to and pulls instead (infra/deploy/update.sh).
 services:
     tasks:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-tasks:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -42,7 +53,7 @@ services:
             - tasks-data:/data
 
     spotify:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-spotify:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -62,7 +73,7 @@ services:
             - spotify-data:/data
 
     weather:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-weather:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -83,7 +94,7 @@ services:
             - weather-data:/data
 
     photos:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-photos:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -98,13 +109,15 @@ services:
         environment:
             - DATA_PATH=/data
             - ASPNETCORE_HTTP_PORTS=8084
+            # Where a request's uploaded files buffer: up to 200 MB, too much for the 64 MB /tmp
+            - ASPNETCORE_TEMP=/data/tmp
             # Home location saved in Settings (its hemisphere picks the seasonal photos); .env values are the fallback
             - DISPLAY_URL=http://display:8090
         volumes:
             - photos-data:/data
 
     rss:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-rss:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -120,7 +133,7 @@ services:
             - rss-data:/data
 
     calendar:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-calendar:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -141,7 +154,7 @@ services:
             - calendar-data:/data
 
     quote:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-quote:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -156,7 +169,7 @@ services:
             - DISPLAY_URL=http://display:8090
 
     history:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-history:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -171,7 +184,7 @@ services:
             - DISPLAY_URL=http://display:8090
 
     birds:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-birds:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -192,7 +205,7 @@ services:
             - birds-data:/data
 
     almanac:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-almanac:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -210,7 +223,7 @@ services:
             - DISPLAY_URL=http://display:8090
 
     trains:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-trains:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -229,7 +242,7 @@ services:
             - trains-data:/data
 
     sports:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-sports:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -245,7 +258,7 @@ services:
             - sports-data:/data
 
     display:
-        <<: *defaults
+        <<: [*defaults, *readonly]
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-display:${HEARTH_TAG:-latest}
         healthcheck:
             <<: *probe
@@ -273,6 +286,9 @@ services:
         image: ${HEARTH_IMAGE_PREFIX:-hearth}-renderer:${HEARTH_TAG:-latest}
         build: ../apps/renderer
         init: true
+        # A runaway Chromium is killed and restarted here rather than squeezing the
+        # whole host (often a Raspberry Pi); a full-panel render peaks well below this
+        mem_limit: 1g
         healthcheck:
             # The Playwright image has Node but no curl or wget
             test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
@@ -287,9 +303,8 @@ services:
             - TZ=${TZ:-}
 
     # Live logs for every container on the host at /logs (Dozzle), linked from Settings →
-    # Diagnostics. Opt-in, since it reads the Docker socket: COMPOSE_PROFILES=logs in
-    # infra/.env. Its login lives in infra/dozzle/users.yml — create it with
-    # infra/deploy/dozzle-user.sh.
+    # Diagnostics. Opt-in, since it reads Docker: COMPOSE_PROFILES=logs in infra/.env.
+    # Its login lives in infra/dozzle/users.yml — create it with infra/deploy/dozzle-user.sh.
     # Nothing waits on it: without a login only /logs is down.
     dozzle:
         <<: *defaults
@@ -303,10 +318,39 @@ services:
             - DOZZLE_AUTH_PROVIDER=simple
             - DOZZLE_AUTH_TTL=720h
             - DOZZLE_NO_ANALYTICS=true
+            # Through the read-only proxy below, never the socket itself
+            - DOCKER_HOST=tcp://docker-proxy:2375
+        # Dozzle runs as root and writes its session secret into ./dozzle, which belongs to
+        # whoever cloned the repo: root needs this one capability to write there
+        cap_add: [DAC_OVERRIDE]
         volumes:
-            - /var/run/docker.sock:/var/run/docker.sock:ro
             # A folder, not users.yml itself: Docker would create a missing file as a directory
             - ./dozzle:/data
+        networks: [default, docker-api]
+        depends_on:
+            - docker-proxy
+
+    # The Docker socket is the whole Docker API — a :ro mount doesn't change that, and
+    # whoever holds it is root on the host. This proxy answers only the reads Dozzle
+    # makes (containers, their logs and stats, events, host info) and refuses every
+    # write, so a compromised Dozzle can't start or change containers. It sits only on the
+    # internal docker-api network, so no other container can reach it.
+    docker-proxy:
+        <<: *defaults
+        profiles: [logs]
+        image: tecnativa/docker-socket-proxy:v0.5.0
+        # HAProxy writes its runtime files under /run and /tmp
+        read_only: true
+        tmpfs:
+            - /run
+            - /tmp
+        environment:
+            - CONTAINERS=1
+            - INFO=1
+            - POST=0
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+        networks: [docker-api]
 
     frontend:
         <<: *defaults
@@ -338,6 +382,9 @@ services:
     caddy:
         <<: *defaults
         image: caddy:2.11
+        # The caddy binary carries this file capability, and exec fails when it's
+        # outside the container's set — cap_drop: [ALL] would otherwise stop Caddy starting
+        cap_add: [NET_BIND_SERVICE]
         environment:
             - HEARTH_HOST=${HEARTH_HOST:-localhost}
         ports:
@@ -383,6 +430,11 @@ services:
                 condition: service_started
             display:
                 condition: service_started
+
+networks:
+    # Dozzle ↔ its socket proxy only; internal, so nothing on it reaches outside either
+    docker-api:
+        internal: true
 
 volumes:
     tasks-data:

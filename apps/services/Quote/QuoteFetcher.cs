@@ -6,7 +6,7 @@ namespace Quote;
 
 public sealed class QuoteFetcher(HttpClient http, ILogger<QuoteFetcher> logger)
 {
-    private record ZenResponse(
+    private sealed record ZenResponse(
         [property: JsonPropertyName("q")] string Q,
         [property: JsonPropertyName("a")] string A);
 

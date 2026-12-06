@@ -4,7 +4,7 @@ namespace ServiceDefaults.Tests;
 
 public sealed class OAuthStateStoreTests
 {
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-11-09T12:00:00Z"));
+    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-11-09T12:00:00Z", CultureInfo.InvariantCulture));
     private readonly OAuthStateStore _states;
 
     public OAuthStateStoreTests() => _states = new OAuthStateStore(_time);
