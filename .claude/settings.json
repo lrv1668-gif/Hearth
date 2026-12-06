@@ -21,7 +21,10 @@
       "Read(**/.env.*.local)",
       "Read(**/dozzle/**)",
       "Bash(cat *.env)",
-      "Bash(cat */.env)"
+      "Bash(cat */.env)",
+      "Bash(docker system prune*)",
+      "Bash(docker volume prune*)",
+      "Bash(docker image prune -a*)"
     ]
   },
   "hooks": {

@@ -1,0 +1,28 @@
+# Layered after infra/docker-compose.yml and docker-compose.override.yml so a sandbox
+# runs beside the live `hearth` stack: no service ports on the host, Caddy on
+# 127.0.0.1:8880 instead of 80/443, and the dev frontend's HMR pointed at that port.
+# Pick another port here (both places) if 8880 is taken.
+services:
+  tasks: { ports: !reset [] }
+  spotify: { ports: !reset [] }
+  weather: { ports: !reset [] }
+  photos: { ports: !reset [] }
+  rss: { ports: !reset [] }
+  calendar: { ports: !reset [] }
+  quote: { ports: !reset [] }
+  history: { ports: !reset [] }
+  birds: { ports: !reset [] }
+  almanac: { ports: !reset [] }
+  trains: { ports: !reset [] }
+  sports: { ports: !reset [] }
+  display: { ports: !reset [] }
+  renderer: { ports: !reset [] }
+  dozzle: { ports: !reset [] }
+
+  frontend:
+    environment:
+      - HMR_CLIENT_PORT=8880
+
+  caddy:
+    ports: !override
+      - "127.0.0.1:8880:80"
