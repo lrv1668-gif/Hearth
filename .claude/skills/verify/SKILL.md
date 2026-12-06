@@ -15,7 +15,7 @@ Checks (`npm run check`, `npm run test`, `npm run build` in `apps/frontend/`) ar
 
 ## Sandbox stack
 
-The user's live stack runs as compose project `hearth` (pinned by `name:` in `infra/docker-compose.yml`) with real household data, and holds ports 80/443 and 8081–8095. A plain `docker compose up --build` from `infra/` — in a worktree or not — recreates those containers from your local build. Never run compose there without `-p`. `.claude/hooks/guard-live-stack.sh` blocks compose commands that change containers unless the project is a literal `hearth-sbx-*`/`hearth-demo*` name. It's a best-effort backstop, not a reason to be less careful.
+The user's live stack runs as compose project `hearth` (pinned by `name:` in `infra/docker-compose.yml`) with real household data, and holds ports 80/443 and 8081–8095. A plain `docker compose up --build` from `infra/` — in a worktree or not — recreates those containers from your local build. Never run compose there without `-p` (`.claude/hooks/guard-live-stack.sh` is a simple backstop that blocks compose commands that change containers without a `hearth-sbx-*`/`hearth-demo*` project).
 
 Name the sandbox `hearth-sbx-<worktree name>` (lowercase; e.g. `hearth-sbx-docker-cleanup-skill-41829e`) and use that name for both the project and the image prefix, so `docker-cleanup` can tell it apart:
 
