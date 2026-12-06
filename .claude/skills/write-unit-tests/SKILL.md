@@ -21,6 +21,7 @@ Shared helpers already exist in `tests/Hearth.TestUtilities/` — reference that
 - `ThrowingHttpMessageHandler` — a network-level failure (throws `HttpRequestException`) rather than an error status; `RequestCount` says how often it was tried
 - `TempDatabase` — a real `Database` on a throwaway SQLite file (`Db`, and `Path` to open a second `Database` on it), deleted on `Dispose()`
 - `TempDirectory` — a throwaway folder (`Path`) for services that keep files under `DATA_PATH`, deleted on `Dispose()`
+- `FeedServer(feed)` — a real loopback HTTP server (`Port`) answering every request with `feed` (RSS, ICS, …), or a 500 while `Failing` is set; `Requests` counts hits. For fetchers that take a URL rather than an `HttpClient` handler
 - `HearthApp.Create<Program>(dbKey, db, configure)` — the service in memory with its keyed `IDatabase` swapped for a `TempDatabase`; `configure` adds settings and test services
 - `TestDataProtection.Provider` — an `IDataProtectionProvider` for stores that encrypt tokens
 
