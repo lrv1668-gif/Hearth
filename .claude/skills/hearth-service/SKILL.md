@@ -5,7 +5,7 @@ description: Add a new .NET backend service to Hearth (apps/services/<Service>) 
 
 # Hearth Service Creator
 
-Adds one ASP.NET Core 10 Minimal API service. Every service is small and single-domain, owns its own SQLite file (if it stores anything), and is reached same-origin through Caddy at `/<prefix>`.
+Adds one ASP.NET Core (.NET 11) Minimal API service. Every service is small and single-domain, owns its own SQLite file (if it stores anything), and is reached same-origin through Caddy at `/<prefix>`.
 
 Throughout: `<Service>` is the PascalCase project name (`Birds`), `<prefix>` the lowercase route/compose name (`birds`), `<port>` the next free port.
 
@@ -15,7 +15,7 @@ Throughout: `<Service>` is the PascalCase project name (`Birds`), `<prefix>` the
    - `apps/services/Quote/` — upstream API + FusionCache, no database, no secrets
    - `apps/services/Birds/` — upstream API with an API key, SQLite-backed L2 cache, home location
    - `apps/services/Tasks/` — database-backed CRUD store with a migration
-2. Pick `<port>`: the next unused one after the services' `ASPNETCORE_HTTP_PORTS` in `infra/docker-compose.yml` (8081–8091 today). The localhost mappings in `infra/docker-compose.override.yml` also use 8092/8093 (renderer, Dozzle) — skip those.
+2. Pick `<port>`: one above the highest port in `infra/docker-compose.yml` (`ASPNETCORE_HTTP_PORTS`) and `infra/docker-compose.override.yml` (its localhost mappings include non-.NET ones like the renderer and Dozzle) — check both files rather than trusting a range written down anywhere.
 3. Confirm the domain logic belongs in the backend (third-party calls, caching, math) — it does by default; the frontend stays a thin renderer.
 
 ## Step 1: The project
@@ -104,8 +104,10 @@ public static void InitializeWebAppFor<Service>(this WebApplication app)
 
 ### Backend rules
 
+The full list is in [`apps/services/CLAUDE.md`](../../../apps/services/CLAUDE.md), which loads when you work under `apps/services/` — follow it over anything here. The ones a new service meets first:
+
 - **Stores** take `IDatabase` via `[FromKeyedServices("<prefix>")]` — never the concrete `Database` or SQLite types. Run the store's `Migrate()` at startup (see `apps/services/Tasks/Extensions/WebApplicationExtensions.cs`).
-- **Upstream caching:** `IFusionCache.GetOrSetAsync` with `IsFailSafeEnabled = true` — no hand-written cache tables or staleness checks. Key caches by the coordinates when location-dependent. Return 502/503 only when the call throws (nothing cached at all). See `apps/services/Birds/Extensions/WebApplicationExtensions.cs`.
+- **Upstream caching:** `IFusionCache.GetOrSetAsync` with fail-safe on and the `HearthCache` timings, as `apps/services/CLAUDE.md` → Behaviour spells out — no hand-written cache tables or staleness checks. Key caches by the coordinates when location-dependent. Return 502 only when the call throws (nothing cached at all); 503 is for missing config (below). See `apps/services/Birds/Extensions/WebApplicationExtensions.cs`.
 - **Required env vars:** `config.RequireOrFail(app.Logger, …, "MY_API_KEY")` in the endpoint — it logs a `LogError` and returns the 503 when one is missing.
 - **Location/time zone:** read through `HomeLocationClient`, never `LATITUDE`/`LONGITUDE`/`TZ` directly (it falls back to them).
 - **Numbers and URLs:** `config.GetValue<double>(…)` (invariant culture), never `double.Parse(config[…])`; build URLs with `string.Create(CultureInfo.InvariantCulture, …)`.
@@ -128,6 +130,8 @@ public static void InitializeWebAppFor<Service>(this WebApplication app)
 | `apps/frontend/vite.config.ts` | `'/<prefix>': process.env.<PREFIX>_URL ?? 'http://localhost:<port>'` in the dev proxy |
 | `apps/frontend/src/lib/constants/services.ts` | `{ id: '<prefix>', label: '…' }` so Settings → Diagnostics lists it |
 | `.github/workflows/ci.yml` | `- { service: <prefix>, project: <Service> }` in the `publish-images` matrix |
+| `.claude/skills/verify/sandbox.override.yml` | `<prefix>: { ports: !reset [] }` — without it every sandbox binds `<port>` on the host and clashes with the live stack |
+| `.claude/skills/verify/SKILL.md` | The live stack's port range in **Sandbox stack** and the `frontend` preview note, if `<port>` extends it |
 
 There are no per-service Dockerfiles — `apps/services/Dockerfile` builds every service from the `SERVICE` build arg.
 
@@ -176,8 +180,8 @@ Use the `write-unit-tests` skill: `tests/<Service>.Tests/`, added to `Hearth.sln
 - [ ] `AddHearthWebDefaults()`, health checks, `MapHearthHealth("<prefix>")`
 - [ ] Stores use `[FromKeyedServices]` `IDatabase`; upstream calls cached with fail-safe FusionCache
 - [ ] Missing env vars → `RequireOrFail` (logs `LogError`, returns 503); `.env.example` + README Configuration
-- [ ] `Hearth.slnx`, `infra/docker-compose.yml` (+ volume, + `frontend` and `caddy` `depends_on`, `env_file` with `required: false`), override (port + frontend env), `infra/Caddyfile`, `vite.config.ts`, `services.ts`, CI `publish-images` matrix
+- [ ] `Hearth.slnx`, `infra/docker-compose.yml` (+ volume, + `frontend` and `caddy` `depends_on`, `env_file` with `required: false`), override (port + frontend env), `infra/Caddyfile`, `vite.config.ts`, `services.ts`, CI `publish-images` matrix, `verify/sandbox.override.yml` (+ port range in `verify/SKILL.md`)
 - [ ] `api/<prefix>.ts` namespace, wired into `api.ts`
 - [ ] Test project added; `dotnet build Hearth.slnx && dotnet test Hearth.slnx` pass
 - [ ] `docs/SOFTWARE-DESIGN.md`, `README.md`, `site/` updated
-- [ ] `cd infra && docker compose up --build` → `curl localhost:<port>/<prefix>/health` is healthy and Settings → Diagnostics lists it
+- [ ] In a `verify` sandbox stack (never a plain `docker compose up` — that replaces the live `hearth` project), `curl http://localhost:8880/<prefix>/health` is healthy and Settings → Diagnostics lists it
