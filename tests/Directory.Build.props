@@ -3,18 +3,35 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The build is warning-free: keep it that way, with the SDK's recommended analyzers on -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- The services' list (apps/services/Directory.Build.props), plus what suits tests:
+         Method_Scenario_Result names (CA1707), inline literal arrays (CA1861), xUnit fixture
+         shapes (CA1051, CA1001, CA1816, CA1822, CA1869), and xUnit1051 — passing
+         TestContext.Current.CancellationToken everywhere; these tests are fast and local. -->
+    <NoWarn>$(NoWarn);CA1848;CA1873;CA1859;CA1725;CA1716;CA1707;CA1861;CA1051;CA1001;CA1816;CA1822;CA1869;xUnit1051</NoWarn>
+    <!-- Restore checks every package, transitive ones included, against GitHub's advisories;
+         a high or critical one fails the build (NU1903/NU1904 become errors above) -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>high</NuGetAuditLevel>
+    <!-- Except NU1900, the advisory source being unreachable: an offline build isn't a vulnerability -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
     <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- xUnit v3 test projects are executables that run their own tests on Microsoft.Testing.Platform
+       (global.json opts dotnet test into it), so no VSTest adapter or Test SDK -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Hearth.TestUtilities'">
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <!-- Every <Service>.Tests project: xUnit, `using Xunit;` everywhere and the shared helpers -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Hearth.TestUtilities'">
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
+    <Using Include="System.Globalization" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Hearth.TestUtilities\Hearth.TestUtilities.csproj" />
   </ItemGroup>
 </Project>

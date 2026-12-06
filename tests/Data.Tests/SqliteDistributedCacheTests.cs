@@ -8,7 +8,7 @@ namespace Data.Tests;
 public sealed class SqliteDistributedCacheTests : IDisposable
 {
     private readonly TempDatabase _tmp = new();
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-10-18T12:00:00Z"));
+    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-10-18T12:00:00Z", CultureInfo.InvariantCulture));
     private readonly SqliteDistributedCache _cache;
 
     public SqliteDistributedCacheTests()

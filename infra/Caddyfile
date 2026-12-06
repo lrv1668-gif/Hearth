@@ -12,6 +12,17 @@
     @compress not path /logs*
     encode @compress zstd gzip
 
+    # Another site mustn't frame Hearth: a click inside a framed page comes from Hearth's
+    # own document, so it would pass the cross-site check below (clickjacking). 'self',
+    # not 'none' — the frame settings preview iframes /frame.
+    header {
+        Content-Security-Policy "frame-ancestors 'self'"
+        X-Frame-Options SAMEORIGIN
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        -Server
+    }
+
     # Hearth has no login, so a page anywhere else must not be able to change things here.
     # Browsers preflight JSON writes (and no service allows them), but not a form post or a
     # body-less POST — photo uploads, the frame's mode and palette buttons. Browsers label

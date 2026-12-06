@@ -7,7 +7,7 @@ namespace ServiceDefaults.Tests;
 
 public sealed class UpstreamFailuresTests : IAsyncDisposable
 {
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-10-24T12:00:00Z"));
+    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-10-24T12:00:00Z", CultureInfo.InvariantCulture));
     private readonly ServiceProvider _provider;
     private readonly IFusionCache _cache;
     private readonly UpstreamFailures _failures;

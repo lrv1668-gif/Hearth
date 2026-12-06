@@ -38,7 +38,7 @@ public sealed partial class FrontendLimitsTests
 
     private static readonly Dictionary<string, int> Frontend = ConstLine()
         .Matches(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "frameLimits.ts")))
-        .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value));
+        .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
 
     [Theory]
     [MemberData(nameof(Limits))]
@@ -51,7 +51,7 @@ public sealed partial class FrontendLimitsTests
     [Fact]
     public void FrameLimits_EveryConstantIsChecked()
     {
-        var checkedNames = Limits.Select(row => (string)row[0]).ToHashSet();
+        var checkedNames = Limits.Select(row => row.Data.Item1).ToHashSet();
         Assert.DoesNotContain(Frontend.Keys, name => !checkedNames.Contains(name));
     }
 

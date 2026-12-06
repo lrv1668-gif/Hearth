@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Security.Cryptography;
 using Data.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
@@ -63,7 +64,7 @@ public sealed class CalendarStore(
             return new CalendarToken(
                 _protector.Unprotect(r.Field<string>("access_token")!),
                 _protector.Unprotect(r.Field<string>("refresh_token")!),
-                DateTimeOffset.Parse(r.Field<string>("expires_at")!));
+                DateTimeOffset.Parse(r.Field<string>("expires_at")!, CultureInfo.InvariantCulture));
         }
         catch (CryptographicException)
         {

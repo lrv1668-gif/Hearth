@@ -49,7 +49,7 @@ public static class WebApplicationExtensions
                 try
                 {
                     results.Add(await cache.GetOrSetAsync<StopDepartures>(
-                        $"trains:{stopKey}", (_, token) => fetcher.FetchAsync(apiKey, stopKey, token), CacheOptions, ct));
+                        $"trains:{stopKey}", (_, token) => fetcher.FetchAsync(apiKey, stopKey, ct: token), CacheOptions, ct));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -96,7 +96,7 @@ public static class WebApplicationExtensions
                     results.Add(await cache.GetOrSetAsync<StopTimetable>(
                         $"timetable:{stopKey}:{hour:yyyyMMddHH}",
                         async (_, token) => Timetable.Build(
-                            await fetcher.FetchAsync(apiKey, stopKey, token, Timetable.NextSeconds(now), Timetable.FetchLimit), now),
+                            await fetcher.FetchAsync(apiKey, stopKey, Timetable.NextSeconds(now), Timetable.FetchLimit, token), now),
                         options, ct));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
