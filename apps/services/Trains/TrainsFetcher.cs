@@ -11,7 +11,7 @@ public sealed class TrainsFetcher(HttpClient http)
     /// (Transitland's own default window is an hour, in the stop's local time).
     /// </summary>
     public async Task<StopDepartures> FetchAsync(
-        string apiKey, string stopKey, CancellationToken ct = default, int? nextSeconds = null, int? limit = null)
+        string apiKey, string stopKey, int? nextSeconds = null, int? limit = null, CancellationToken ct = default)
     {
         var url = $"https://transit.land/api/v2/rest/stops/{Uri.EscapeDataString(stopKey)}/departures?apikey={apiKey}";
         if (nextSeconds is { } next) url += string.Create(CultureInfo.InvariantCulture, $"&next={next}");

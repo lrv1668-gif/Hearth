@@ -53,7 +53,7 @@ Before writing any code, read the service source to understand its dependencies:
 
 ## Step 1: Create the Test Project
 
-`tests/Directory.Build.props` gives every `*.Tests` project `TargetFramework`, `Nullable`, `ImplicitUsings` and `IsPackable`, the xUnit packages (`xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`), a global `using Xunit;` and a reference to `Hearth.TestUtilities`; package versions come from `tests/Directory.Packages.props` (central package management). Do **not** redeclare any of them or add `Version=` attributes — the project only references its service:
+`tests/Directory.Build.props` gives every `*.Tests` project `TargetFramework`, `Nullable`, `ImplicitUsings` and `IsPackable`, `OutputType` `Exe` and the xUnit v3 package (`xunit.v3`, which runs on Microsoft.Testing.Platform — `global.json` opts `dotnet test` into it), global `using Xunit;` and `using System.Globalization;` and a reference to `Hearth.TestUtilities`; package versions come from `tests/Directory.Packages.props` (central package management). Do **not** redeclare any of them or add `Version=` attributes — the project only references its service:
 
 ```xml
 <!-- tests/<Service>.Tests/<Service>.Tests.csproj -->

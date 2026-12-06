@@ -186,7 +186,7 @@ public sealed class TaskStoreTests : IDisposable
         // Back to just the root, so every List() below finds the series nearing its tail
         _db.Db.NonQuery($"DELETE FROM lu_tasks WHERE series_id = {created.Id} AND id <> series_id");
 
-        Parallel.For(0, 8, _ => _store.List().ToList());
+        Parallel.For(0, 8, i => _ = _store.List().ToList());
 
         var instances = _store.List().Where(t => t.SeriesId == created.SeriesId).ToList();
         Assert.Equal(21, instances.Count);

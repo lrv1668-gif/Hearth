@@ -23,7 +23,7 @@ namespace Display;
 /// pass, in <c>photos.json</c> beside display.db, so a restart doesn't put a new photo on the panel.
 /// </para>
 /// </summary>
-public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvider clock, ILogger<FramePhotos> logger)
+public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvider clock, ILogger<FramePhotos> logger) : IDisposable
 {
     private static readonly JsonSerializerOptions Json = HearthJson.SnakeCaseLower;
 
@@ -257,4 +257,6 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
             logger.LogWarning(ex, "Couldn't save the held photos to {Directory}", directory);
         }
     }
+
+    public void Dispose() => _gate.Dispose();
 }

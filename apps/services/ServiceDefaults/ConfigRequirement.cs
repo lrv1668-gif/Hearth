@@ -24,6 +24,6 @@ public static class ConfigRequirement
 
     public static void WarnIfMissing(this IConfiguration config, ILogger logger, string message, params string[] names)
     {
-        if (config.Missing(names).Count > 0) logger.LogError(message);
+        if (config.Missing(names).Count > 0) logger.LogError("{Problem}", message);
     }
 }
