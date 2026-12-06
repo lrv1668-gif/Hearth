@@ -10,6 +10,7 @@ Use the project skills in `.claude/skills/` for these workflows — they hold th
 - **`hearth-service`** — adding a backend service (project, Compose, Caddy, Vite proxy, CI image, health checks, docs)
 - **`write-unit-tests`** — xUnit tests for a backend service
 - **`verify`** — driving the real UI before committing a UI-visible change
+- **`docker-cleanup`** — tearing down the stacks, images and build cache a session left behind, once verification passes or a feature or fix is done (never the live `hearth` project)
 
 ## Keep docs in sync
 
@@ -42,7 +43,7 @@ Hearth is a calm, self-hosted home dashboard. Its primary target is an always-on
 - CI runs only the stacks a PR touches (the `changes` job's path filters in `.github/workflows/ci.yml`) and everything on pushes to `main` — a new top-level folder or root file a stack depends on needs adding to those filters
 - A new app or package folder (its own `package.json`, `.csproj` tree or `Dockerfile`) also needs an entry in `.github/dependabot.yml`. Dependencies locked to another version, like the renderer's `playwright` package and its Docker image tag, go under `ignore:` with a comment and are bumped together by hand
 - Before committing a UI-visible change, run the `verify` skill to drive the real UI
-- Run the app locally: `cd infra && docker compose up --build` (dev overrides in `infra/docker-compose.override.yml` expose service ports on localhost), then `cd apps/frontend && npm run dev` for a hot-reloading frontend — Vite's dev proxy in `apps/frontend/vite.config.ts` forwards `/tasks`, `/weather`, etc. to those ports
+- Run the app locally (Claude sessions use the `verify` skill's sandbox stack instead — a plain `up` replaces the user's live `hearth` project): `cd infra && docker compose up --build` (dev overrides in `infra/docker-compose.override.yml` expose service ports on localhost), then `cd apps/frontend && npm run dev` for a hot-reloading frontend — Vite's dev proxy in `apps/frontend/vite.config.ts` forwards `/tasks`, `/weather`, etc. to those ports
 - Deploying: CI's `publish-images` job pushes amd64+arm64 images to GHCR on every green push to `main`; a host pulls them via `infra/deploy/update.sh` (see `docs/SOFTWARE-DESIGN.md` → Deploying to a host)
 
 ## Repo hygiene
