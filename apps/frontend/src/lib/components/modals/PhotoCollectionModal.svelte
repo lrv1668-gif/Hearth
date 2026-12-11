@@ -97,7 +97,13 @@
     async function removeSelected() {
         const ids = [...selected];
         const gone: string[] = [];
-        for (const id of ids) if (await removePhoto(id)) gone.push(id);
+        for (const id of ids) {
+            try {
+                if (await removePhoto(id)) gone.push(id);
+            } catch {
+                // Keep going: one failure mustn't strand the rest of the selection
+            }
+        }
         dropFromGroups(gone);
         selected = selected.filter((id) => !gone.includes(id));
         confirmingBulk = false;

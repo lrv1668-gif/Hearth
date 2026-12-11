@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { CreateTaskInput, Task } from '#lib/api.ts';
     import { ChevronDown, ChevronUp, RefreshCw, Timer } from '@lucide/svelte';
+    import { recurrenceLabel } from '#lib/recurrence.ts';
     import Button from './ui/Button.svelte';
     import ChoiceChips from './ui/ChoiceChips.svelte';
     import DayPicker from './ui/DayPicker.svelte';
@@ -62,21 +63,6 @@
         recurrenceEndDate = task.recurrence_end_date ? task.recurrence_end_date.slice(0, 10) : '';
         showMore = !!(task.description || task.assignee || task.recurrence_unit || task.is_countdown);
     });
-
-    function recurrenceLabel(t: Task): string {
-        if (!t.recurrence_unit) return '';
-        const n = t.recurrence_interval ?? 1;
-        if (t.recurrence_unit === 'day') return n === 1 ? 'Daily' : `Every ${n} days`;
-        if (t.recurrence_unit === 'week') {
-            if (t.recurrence_days) return `${n === 1 ? 'Weekly' : `Every ${n} weeks`} · ${t.recurrence_days}`;
-            return n === 2 ? 'Bi-weekly' : 'Weekly';
-        }
-        if (t.recurrence_unit === 'month') {
-            if (n === 12) return 'Yearly';
-            return n === 1 ? 'Monthly' : `Every ${n} months`;
-        }
-        return '';
-    }
 
     const repeatOptions = [
         { unit: '', interval: 1, label: 'None' },

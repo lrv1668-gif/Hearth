@@ -66,7 +66,8 @@ export async function toggleCalendarTask(taskListId: string, taskId: string, com
     const prev = calendarStore.items;
     // Optimistic update
     calendarStore.items = calendarStore.items.map((i) => (i.id === taskId ? { ...i, is_completed: completed } : i));
-    const ok = await api.calendar.toggleTask(taskListId, taskId, completed);
+    // A network failure rejects rather than returning false; either way the box reverts
+    const ok = await api.calendar.toggleTask(taskListId, taskId, completed).catch(() => false);
     if (!ok) {
         calendarStore.items = prev;
     }

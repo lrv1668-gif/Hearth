@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BatchFileResult, UploadedPhoto } from '#lib/api.ts';
 import { mockFetch } from '#lib/test/fetch.ts';
+import { modeStore } from './ModeStore.svelte.ts';
 import {
     addPhoto,
     ensurePhotos,
@@ -43,6 +44,7 @@ function jpeg(name: string, bytes = 10): File {
 }
 
 beforeEach(() => {
+    modeStore.current = null;
     photosStore.uploads = [];
     photosStore.loaded = false;
     photosStore.error = false;
@@ -134,6 +136,19 @@ describe('removePhoto', () => {
         expect(await removePhoto('p1')).toBe(true);
         expect(photosStore.uploads).toEqual([snow]);
         expect(call(1).url).toBe('/display/mode/override?photo_id=p1');
+    });
+
+    it('does not touch Display when the frame is pinned to another photo', async () => {
+        modeStore.current = { mode: 'photo', reason: 'override', until: null, photo_id: 'p2' };
+        routes({ 'DELETE /photos/uploads/p1': [204] });
+        expect(await removePhoto('p1')).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('still reports success when Display is down for the unpin', async () => {
+        routes({ 'DELETE /photos/uploads/p1': [204] }); // every Display call is unreachable
+        expect(await removePhoto('p1')).toBe(true);
+        expect(photosStore.uploads).toEqual([snow]);
     });
 
     it('keeps the list when the Photos service refuses', async () => {

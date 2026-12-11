@@ -7,6 +7,7 @@ import {
     loadCalendarStatus,
     loadIcsFeeds,
     removeIcsFeed,
+    toggleCalendarTask,
 } from './CalendarStore.svelte.ts';
 
 const { respond, unreachable, call } = mockFetch();
@@ -97,5 +98,30 @@ describe('calendar store', () => {
         respond(200, []);
         await removeIcsFeed('f1');
         expect(calendarStore.icsFeeds).toEqual([]);
+    });
+});
+
+describe('toggleCalendarTask', () => {
+    const item = { id: 't1', is_completed: false } as (typeof calendarStore.items)[number];
+
+    it('keeps the optimistic check when the service accepts it', async () => {
+        calendarStore.items = [item];
+        respond(204);
+        await toggleCalendarTask('l1', 't1', true);
+        expect(calendarStore.items[0].is_completed).toBe(true);
+    });
+
+    it('reverts the box when the service refuses', async () => {
+        calendarStore.items = [item];
+        respond(500);
+        await toggleCalendarTask('l1', 't1', true);
+        expect(calendarStore.items[0].is_completed).toBe(false);
+    });
+
+    it('reverts the box, without throwing, when the service is unreachable', async () => {
+        calendarStore.items = [item];
+        unreachable();
+        await expect(toggleCalendarTask('l1', 't1', true)).resolves.toBeUndefined();
+        expect(calendarStore.items[0].is_completed).toBe(false);
     });
 });

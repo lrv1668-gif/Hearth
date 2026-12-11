@@ -89,11 +89,11 @@
         </WidgetContainer>
     {:else if id === 'countdowns'}
         <WidgetContainer title="Countdowns" associatedWidgetId="countdowns">
-            <CountdownWidget tasks={taskStore.tasks} onEdit={openEditTask} loading={!taskStore.loaded} />
+            <CountdownWidget tasks={taskStore.tasks} onEdit={openEditTask} loading={!taskStore.loaded} {now} />
         </WidgetContainer>
     {:else if id === 'moon-phase'}
         <WidgetContainer title="Moon Phase" associatedWidgetId="moon-phase">
-            <MoonPhaseWidget />
+            <MoonPhaseWidget {now} />
         </WidgetContainer>
     {:else if id === 'rss-feeds'}
         <WidgetContainer title="Today's News" associatedWidgetId="rss-feeds">

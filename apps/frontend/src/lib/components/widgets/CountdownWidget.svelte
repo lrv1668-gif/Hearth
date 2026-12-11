@@ -9,9 +9,11 @@
         limit?: number;
         /** Tasks haven't finished their first load — no list yet isn't "no countdowns". */
         loading?: boolean;
+        /** The dashboard's ticking clock, so a countdown rolls over at midnight. */
+        now?: Date;
     }
 
-    let { tasks, onEdit, limit = 5, loading = false }: Props = $props();
+    let { tasks, onEdit, limit = 5, loading = false, now = new Date() }: Props = $props();
 
     function formatDate(dueDate: string): string {
         return new Date(`${dueDate.slice(0, 10)}T00:00`).toLocaleDateString('en-US', {
@@ -20,7 +22,7 @@
         });
     }
 
-    const upcoming = $derived(upcomingCountdowns(tasks, new Date(), limit));
+    const upcoming = $derived(upcomingCountdowns(tasks, now, limit));
 </script>
 
 {#if upcoming.length === 0 && loading}
