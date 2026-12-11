@@ -1,5 +1,6 @@
 <script lang="ts">
     import '../app.css';
+    import { untrack } from 'svelte';
     import { browser } from '$app/env';
     import { page } from '$app/state';
     import Nav from '#lib/components/Nav.svelte';
@@ -19,9 +20,13 @@
 
     $effect(() => {
         if (browser) {
-            initTheme();
-            initFontTheme();
-            initFontSize();
+            // One-time DOM setup; the pickers apply live. Untracked, or every theme pick and
+            // font-size step would re-run this effect and reload tasks and the calendar.
+            untrack(() => {
+                initTheme();
+                initFontTheme();
+                initFontSize();
+            });
             // /frame loads (and awaits) exactly the data its layout needs — skip it here.
             if (!isFrame) {
                 loadTasks();
