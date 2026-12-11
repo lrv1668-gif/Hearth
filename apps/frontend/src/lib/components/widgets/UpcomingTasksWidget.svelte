@@ -2,6 +2,7 @@
     import type { Task, CalendarItem, Item } from '#lib/api.ts';
     import { formatTime, eventDateKey, stripHtml, localDateKey as dateKey } from '#lib/utils.ts';
     import { Calendar as CalendarIcon, ExternalLink, RefreshCw, X } from '@lucide/svelte';
+    import { recurrenceLabel } from '#lib/recurrence.ts';
     import ProviderIcon from '#lib/components/ProviderIcon.svelte';
     import TaskCheckbox from '#lib/components/TaskCheckbox.svelte';
     import Button from '#lib/components/ui/Button.svelte';
@@ -133,18 +134,6 @@
 
         return result;
     });
-
-    function recurrenceLabel(task: Task): string {
-        if (!task.recurrence_unit) return '';
-        const n = task.recurrence_interval ?? 1;
-        if (task.recurrence_unit === 'day') return n === 1 ? 'Daily' : `Every ${n}d`;
-        if (task.recurrence_unit === 'week') {
-            if (task.recurrence_days) return task.recurrence_days;
-            return (task.recurrence_interval ?? 1) === 2 ? 'Bi-weekly' : 'Weekly';
-        }
-        if (task.recurrence_unit === 'month') return n === 1 ? 'Monthly' : `Every ${n}mo`;
-        return '';
-    }
 </script>
 
 {#if groups.length === 0 && loading}
@@ -213,10 +202,13 @@
                                             <!-- Icon-only on phones, where the title needs the room -->
                                             <span
                                                 class="type-label flex flex-shrink-0 items-center gap-0.5 text-(--text-2)"
-                                                title={recurrenceLabel(task)}
+                                                title={recurrenceLabel(task, 'short')}
                                             >
-                                                <RefreshCw class="icon-xs" aria-label={recurrenceLabel(task)} />
-                                                <span class="hidden sm:inline">{recurrenceLabel(task)}</span>
+                                                <RefreshCw
+                                                    class="icon-xs"
+                                                    aria-label={recurrenceLabel(task, 'short')}
+                                                />
+                                                <span class="hidden sm:inline">{recurrenceLabel(task, 'short')}</span>
                                             </span>
                                         {/if}
                                     </div>

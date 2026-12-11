@@ -5,8 +5,6 @@ import type { CurrentWeather, ForecastDay, HourlyWeather } from '#lib/api.ts';
 /* ── Almanac edition ──────────────────────────────────────────────────────────
    Small derivations for the Daily masthead, sun path, stamps and forecast strip. */
 
-/** How far `now` is through the daylight between sunrise and sunset (0–1), or null
- *  while the sun is down. */
 /**
  * `d` rounded to the nearest whole hour (local time). The frame draws the sun's position
  * at this, not the exact minute: Display re-renders Daily every 15 min, and a sun that
@@ -19,6 +17,8 @@ export function nearestHour(d: Date): Date {
     return snapped;
 }
 
+/** How far `now` is through the daylight between sunrise and sunset (0–1), or null
+ *  while the sun is down. */
 export function sunProgress(sunrise: Date, sunset: Date, now: Date): number | null {
     const span = sunset.getTime() - sunrise.getTime();
     const elapsed = now.getTime() - sunrise.getTime();
