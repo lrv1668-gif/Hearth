@@ -300,12 +300,12 @@ public sealed class FramePhotosTests : IDisposable
     [Theory]
     [InlineData("unsplash", 5, 0.01, "unsplash")]
     [InlineData("local", 0, 0.9, "local")]
-    [InlineData("both", 5, 0.19, "local")]    // 5 of 25 photos: uploads a fifth of the time
-    [InlineData("both", 5, 0.21, "unsplash")]
-    [InlineData("both", 60, 0.74, "local")]   // 60 of 80: three quarters
-    [InlineData("both", 60, 0.76, "unsplash")]
+    [InlineData("both", 5, 0.49, "local")]     // an even split, however many uploads
+    [InlineData("both", 5, 0.51, "unsplash")]
+    [InlineData("both", 200, 0.49, "local")]
+    [InlineData("both", 200, 0.51, "unsplash")]
     [InlineData("both", 0, 0.0, "unsplash")]
-    public void ResolveSource_WeighsUploadsAgainstUnsplash(string source, int uploads, double random, string expected)
+    public void ResolveSource_SplitsBothEvenly(string source, int uploads, double random, string expected)
     {
         Assert.Equal(expected, FramePhotos.ResolveSource(source, uploads, random));
     }

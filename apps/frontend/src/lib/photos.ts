@@ -26,14 +26,11 @@ export function photoQuery(categories: readonly string[]): string {
     return categories.length > 0 ? categories.join(',') : 'nature';
 }
 
-/** The photos the Photos service holds per Unsplash search (its PhotoFetcher's count). */
-export const UNSPLASH_POOL = 20;
-
-/** Which source to draw the next photo from: "both" picks uploads in proportion to how many
- *  there are against UNSPLASH_POOL, so every photo comes round about as often. */
+/** Which source to draw the next photo from: "both" is an even split between the uploads and
+ *  Unsplash, however many uploads there are — Unsplash when there are none. */
 export function resolveSource(source: PhotoSource, uploads: number, random = Math.random()): PhotoSource {
     if (source !== 'both') return source;
-    return random < uploads / (uploads + UNSPLASH_POOL) ? 'local' : 'unsplash';
+    return uploads > 0 && random < 0.5 ? 'local' : 'unsplash';
 }
 
 /** How Photo mode's picker treats a click: `one` picks just that photo, `several` adds or removes it. */
