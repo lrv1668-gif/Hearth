@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { CalendarItem } from '#lib/api.ts';
-    import { calendarLabel, formatTime } from '#lib/utils.ts';
+    import { calendarLabel, eventTime, formatTime, localClock } from '#lib/utils.ts';
     import { CalendarDays, ExternalLink, MapPin, Plug, TextAlignStart } from '@lucide/svelte';
     import DOMPurify from 'dompurify';
     import Button from '../ui/Button.svelte';
@@ -33,9 +33,7 @@
             month: 'long',
             day: 'numeric',
         });
-        const toHHMM = (d: Date) =>
-            `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        return `${datePart} · ${formatTime(toHHMM(start))} – ${formatTime(toHHMM(end))}`;
+        return `${datePart} · ${eventTime(e)} – ${formatTime(localClock(end))}`;
     }
 </script>
 
