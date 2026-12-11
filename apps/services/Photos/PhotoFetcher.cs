@@ -8,7 +8,7 @@ public sealed class PhotoFetcher(HttpClient http)
     // count=20 — Display's FramePhotos.UnsplashPool and photos.ts UNSPLASH_POOL weigh uploads against it
     public async Task<List<PhotoResponse>> FetchAsync(string query, string orientation, string apiKey, CancellationToken ct = default)
     {
-        var url = $"https://api.unsplash.com/photos/random?query={Uri.EscapeDataString(query)}&orientation={orientation}&count=20";
+        var url = $"https://api.unsplash.com/photos/random?query={Uri.EscapeDataString(query)}&orientation={Uri.EscapeDataString(orientation)}&count=20";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("Authorization", $"Client-ID {apiKey}");
 
