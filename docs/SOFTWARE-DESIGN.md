@@ -637,7 +637,7 @@ The `rss` service fetches articles from one or more user-configured RSS/Atom fee
 
 | Method | Path            | Description                                                                                |
 | ------ | ---------------- | ----------------------------------------------------------------------------------------------|
-| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]` sorted by publish date |
+| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]`, each feed's newest `count` articles first; `published_at` is ISO 8601 UTC (parsed from RFC 822 or ISO 8601) or null |
 
 Every supplied `url` is validated by `FeedUrlValidator` before any fetch (SSRF protection): only absolute `http`/`https` URLs are accepted, and the host — after DNS resolution when it is not an IP literal — must resolve exclusively to publicly routable addresses. Loopback, RFC 1918 private, link-local (including the `169.254.169.254` cloud metadata IP), CGNAT, multicast, and the IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped) are rejected, as is an IPv6 address carrying a disallowed IPv4 one (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, IPv4-compatible `::a.b.c.d`). A response over 5 MB fails the fetch. Any invalid or disallowed URL causes the endpoint to return `400 Bad Request` with an `error` message.
 

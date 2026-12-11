@@ -45,7 +45,7 @@ public sealed class RssFetcherTests
         // The self link must be skipped in favour of the alternate link.
         Assert.Equal("https://example.com/1", article.Link);
         Assert.Equal("Summary one", article.Description);
-        Assert.Equal("2026-06-01T10:00:00Z", article.PublishedAt);
+        Assert.Equal("2026-06-01T10:00:00.0000000+00:00", article.PublishedAt);
     }
 
     [Fact]
@@ -58,6 +58,27 @@ public sealed class RssFetcherTests
         Assert.Equal("Item One", article.Title);
         Assert.Equal("https://example.com/a", article.Link);
         Assert.Equal("Desc A", article.Description);
+        // RFC 822 becomes ISO 8601 UTC, so the string sorts by time
+        Assert.Equal("2026-06-01T10:00:00.0000000+00:00", article.PublishedAt);
+    }
+
+    [Theory]
+    [InlineData("2026-06-01T12:00:00+02:00", "2026-06-01T10:00:00.0000000+00:00")]
+    [InlineData("Mon, 01 Jun 2026 06:00:00 -0400", "2026-06-01T10:00:00.0000000+00:00")]
+    [InlineData("yesterday-ish", null)]
+    [InlineData("", null)]
+    public void ParseFeed_PublishedDates_NormalisedToUtcOrNull(string raw, string? expected)
+    {
+        var feed = $"""
+        <?xml version="1.0"?>
+        <rss version="2.0"><channel><title>Example RSS</title>
+          <item><title>Item</title><link>https://example.com/a</link><pubDate>{raw}</pubDate></item>
+        </channel></rss>
+        """;
+
+        var (_, articles) = RssFetcher.ParseFeed("https://example.com/feed", feed);
+
+        Assert.Equal(expected, Assert.Single(articles).PublishedAt);
     }
 
     [Fact]
