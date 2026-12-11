@@ -65,6 +65,9 @@ public sealed class RssFetcherTests
     [Theory]
     [InlineData("2026-06-01T12:00:00+02:00", "2026-06-01T10:00:00.0000000+00:00")]
     [InlineData("Mon, 01 Jun 2026 06:00:00 -0400", "2026-06-01T10:00:00.0000000+00:00")]
+    [InlineData("Mon, 01 Jun 2026 06:00:00 EST", "2026-06-01T11:00:00.0000000+00:00")]
+    [InlineData("Mon, 01 Jun 2026 03:00:00 PDT", "2026-06-01T10:00:00.0000000+00:00")]
+    [InlineData("Mon, 01 Jun 2026 10:00:00 UT", "2026-06-01T10:00:00.0000000+00:00")]
     [InlineData("yesterday-ish", null)]
     [InlineData("", null)]
     public void ParseFeed_PublishedDates_NormalisedToUtcOrNull(string raw, string? expected)
