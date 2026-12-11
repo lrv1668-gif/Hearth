@@ -3,6 +3,7 @@ import {
     checkPhotoFiles,
     isGroupPicked,
     isUnpicked,
+    parsePhotoParam,
     photoAlt,
     photoUsage,
     photoQuery,
@@ -144,5 +145,43 @@ describe('photoUsage', () => {
         const usage = photoUsage(['a', 'b', 'c', 'd'], 'c', ['a'], groups);
         expect(['a', 'b', 'c', 'd'].filter((id) => isUnpicked(usage.get(id)))).toEqual(['d']);
         expect(isUnpicked(undefined)).toBe(true);
+    });
+});
+
+describe('parsePhotoParam', () => {
+    const param = (url: unknown) => JSON.stringify({ id: 'p1', url });
+
+    it('keeps a same-origin path or an Unsplash CDN URL', () => {
+        expect(parsePhotoParam(param('/photos/uploads/u1.jpg'))?.url).toBe('/photos/uploads/u1.jpg');
+        expect(parsePhotoParam(param('https://images.unsplash.com/photo-1?w=1080'))?.url).toBe(
+            'https://images.unsplash.com/photo-1?w=1080'
+        );
+    });
+
+    it('refuses a URL that leaves the origin', () => {
+        for (const url of [
+            '/\\evil/x.jpg',
+            '//evil/x.jpg',
+            '//evil',
+            'https://images.unsplash.com.evil.com/x.jpg',
+            'https://images.unsplash.com@evil.com/x.jpg',
+            'http://images.unsplash.com/x.jpg',
+            'https://evil.example/x.jpg',
+            'javascript:alert(1)',
+            'https://',
+            42,
+        ]) {
+            expect(parsePhotoParam(param(url)), String(url)).toBeNull();
+        }
+    });
+
+    it('keeps only the path of a same-origin URL', () => {
+        expect(parsePhotoParam(param('http://same.invalid/u1.jpg?w=2#a'))?.url).toBe('/u1.jpg?w=2#a');
+    });
+
+    it('is null when the param is missing or malformed', () => {
+        expect(parsePhotoParam(null)).toBeNull();
+        expect(parsePhotoParam('not json')).toBeNull();
+        expect(parsePhotoParam('null')).toBeNull();
     });
 });

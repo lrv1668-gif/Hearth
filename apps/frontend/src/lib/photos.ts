@@ -102,6 +102,24 @@ export function isUnpicked(u: PhotoUsage | undefined): boolean {
     return !u || (!u.pinned && !u.inPhotoMode && u.groups.length === 0);
 }
 
+const SAME_ORIGIN = 'http://same.invalid';
+
+/** The URL resolved the way the browser would: a path on this origin, or an https URL on
+ *  Unsplash's CDN, else null. Parsing (not prefix checks) catches `/\host/…`, which
+ *  browsers read as `//host/…`, and look-alike hosts. */
+function safePhotoUrl(url: string | null): string | null {
+    if (!url) return null;
+    let u: URL;
+    try {
+        u = new URL(url, SAME_ORIGIN);
+    } catch {
+        return null;
+    }
+    if (u.origin === SAME_ORIGIN) return u.pathname + u.search + u.hash;
+    if (u.origin === 'https://images.unsplash.com') return u.href;
+    return null;
+}
+
 /** /frame's ?photo= param (a JSON Photo — the one Display holds, passed by its panel
  *  render and Settings' preview), or null when it's missing or malformed. The URL must
  *  be same-origin or Unsplash's CDN, so the renderer can't be pointed anywhere else. */
@@ -116,10 +134,8 @@ export function parsePhotoParam(value: string | null): Photo | null {
     if (typeof p !== 'object' || p === null) return null;
     const o = p as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : null);
-    const url = str(o.url);
-    const allowed =
-        url && ((url.startsWith('/') && !url.startsWith('//')) || url.startsWith('https://images.unsplash.com/'));
-    if (!allowed) return null;
+    const url = safePhotoUrl(str(o.url));
+    if (!url) return null;
     return {
         id: str(o.id) ?? '',
         url,
