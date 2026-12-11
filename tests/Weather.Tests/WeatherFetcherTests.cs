@@ -113,6 +113,23 @@ public sealed class WeatherFetcherTests
     }
 
     [Fact]
+    public async Task FetchAsync_AirQualityTimesOut_ReturnsWeatherWithoutAqi()
+    {
+        var airQuality = new ThrowingHttpMessageHandler
+        {
+            Timeout = true, Paths = { AirQualityPath }, InnerHandler = new FakeHttpMessageHandler(ValidJson),
+        };
+        var fetcher = new WeatherFetcher(new HttpClient(airQuality));
+
+        var (current, forecast) = await fetcher.FetchAsync(40.0, -75.0);
+
+        Assert.Equal(1, airQuality.RequestCount);
+        Assert.Equal(72.5, current.Temperature);
+        Assert.Null(current.UsAqi);
+        Assert.NotEmpty(forecast);
+    }
+
+    [Fact]
     public async Task FetchAsync_DailyUvIndexMax_MapsPeakAndNullGaps()
     {
         var fetcher = MakeFetcher(ValidJson);

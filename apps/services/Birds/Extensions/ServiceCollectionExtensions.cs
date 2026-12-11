@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
         services.AddSqliteDatabase("birds", "birds.db");
         services.AddSqliteDistributedCache("birds");
         services.AddHearthCache();
-        services.AddHttpClient<BirdsFetcher>();
+        services.AddHttpClient<BirdsFetcher>(http => http.Timeout = TimeSpan.FromSeconds(10));
         services.AddHearthHomeLocation();
 
         services.AddHearthWebDefaults();

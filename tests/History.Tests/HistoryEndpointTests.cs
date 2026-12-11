@@ -48,6 +48,19 @@ public sealed class HistoryEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task OnThisDay_WikipediaTimesOutWithNothingCached_Returns502WithError()
+    {
+        var timeout = new ThrowingHttpMessageHandler { Timeout = true };
+        using var factory = _factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>
+            services.AddHttpClient<HistoryFetcher>().ConfigurePrimaryHttpMessageHandler(() => timeout)));
+
+        var response = await factory.CreateClient().GetAsync("/history/onthisday");
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("\"error\":\"history fetch failed\"", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Health_ReturnsOk()
     {
         var response = await _factory.CreateClient().GetAsync("/history/health");

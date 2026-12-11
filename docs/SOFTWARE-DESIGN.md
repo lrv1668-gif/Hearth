@@ -314,6 +314,13 @@ Services that proxy a third-party API with a simple "fetch, cache, serve" shape 
 
 Each service sets its own `FusionCacheEntryOptions` (duration + fail-safe window) next to its endpoint, plus `FactorySoftTimeout = HearthCache.SoftTimeout` (1 s) and `EagerRefreshThreshold = HearthCache.EagerRefresh` (0.9). These go on every entry because FusionCache's default entry options don't apply to a call that passes its own. Together they mean an expired entry never holds a request up: a hit in the last 10% of the duration refreshes in the background, and a refresh slower than a second serves the stale value while it finishes in the background. Calendar keeps its own relational SQLite cache for Google's items (its subscribed calendars go through FusionCache).
 
+Upstream failures, timeouts included:
+
+- The third-party API clients — Weather, Birds, Trains, Quote, History, Sports, Photos (Unsplash), Spotify and Display's geocoder — have a 10 s `Timeout` rather than .NET's 100 s default, so a hung upstream fails fast. Feeds (15 s), the home-location read (3 s) and the renderer (110 s) keep their own.
+- An endpoint reads through `Upstream.GetOr502Async(fetch, logger, source, error, ct)` (ServiceDefaults): it runs the `GetOrSetAsync`, and when that throws — the upstream failed with nothing cached — logs it once and answers `502 { error }`. Fetchers throw rather than log and return null, so a failure is logged once.
+- An `HttpClient` timeout throws a `TaskCanceledException` while the request's own token is not cancelled, so a catch that only skips cancellation filters on `ex is not OperationCanceledException || !ct.IsCancellationRequested` — `when (ex is not OperationCanceledException)` alone lets a timeout escape as a `500`. Only the client going away propagates.
+- Where one part's failure must not fail the whole response — a Trains stop, a Sports feed, Weather's air quality — that part has its own catch with the same filter.
+
 ### Home location and time zone
 
 The household's location (`latitude`, `longitude`, optional `name`), IANA `time_zone` and weather `units` (`imperial` or `metric`) are set in Settings → Home and stored once, by the Display service (`GET`/`PUT /display/home`). `ServiceDefaults` holds the shared `HomeSettings` record and `HomeLocationClient`, which Weather, Birds, Almanac and Photos register with `AddHearthHomeLocation()` (it needs `AddHearthCache()`):
@@ -579,7 +586,7 @@ The `quote` service fetches the daily quote from the ZenQuotes API and caches it
 | ------ | -------- | -----------------------------------------------------------------|
 | `GET`  | `/quote` | Returns the current day's quote as `{ q: string, a: string }`  |
 
-The quote is held until the household's next local midnight (the zone saved in Settings → Home, read through `HomeLocationClient`; UTC when none is set), so it turns over with the day at home. Past that (or with none cached), the service re-fetches before responding (a re-fetch slower than a second serves the old quote and finishes in the background). On fetch failure, fail-safe returns the last cached quote (up to 24 hours old); if no quote has been fetched since the service started, it returns 503.
+The quote is held until the household's next local midnight (the zone saved in Settings → Home, read through `HomeLocationClient`; UTC when none is set), so it turns over with the day at home. Past that (or with none cached), the service re-fetches before responding (a re-fetch slower than a second serves the old quote and finishes in the background). On fetch failure, fail-safe returns the last cached quote (up to 24 hours old); if no quote has been fetched since the service started, it returns `502` with `{ "error": "quote fetch failed" }`.
 
 ### Caching
 
@@ -607,7 +614,7 @@ The `history` service (port 8095, no database) serves Wikipedia's curated "On th
 
 | Method | Path                  | Description |
 | ------ | --------------------- | ----------- |
-| `GET`  | `/history/onthisday`  | `OnThisDay` — `date` (the household's `yyyy-MM-dd`) and `events`: up to 6 `{ year, text, page_title }` (negative years are BC). `503` when nothing could be fetched |
+| `GET`  | `/history/onthisday`  | `OnThisDay` — `date` (the household's `yyyy-MM-dd`) and `events`: up to 6 `{ year, text, page_title }` (negative years are BC). `502` with `{ "error": "history fetch failed" }` when nothing could be fetched |
 
 `HistoryFetcher` calls `https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/{MM}/{DD}` (free, no key) with a generic descriptive `User-Agent`, as Wikimedia asks. Of the editors' picks it keeps six spread evenly across the years, oldest first (`Spread`), so the card reads like an almanac rather than leading with last year's news. "Today" is the date in the Settings → Home time zone (`HomeLocationClient`, else `TZ`, else UTC).
 
