@@ -115,7 +115,8 @@ function safePhotoUrl(url: string | null): string | null {
     } catch {
         return null;
     }
-    if (u.origin === SAME_ORIGIN) return u.pathname + u.search + u.hash;
+    // Dot segments can normalise into a protocol-relative path (`/.//evil` → `//evil`).
+    if (u.origin === SAME_ORIGIN) return u.pathname.startsWith('//') ? null : u.pathname + u.search + u.hash;
     if (u.origin === 'https://images.unsplash.com') return u.href;
     return null;
 }
