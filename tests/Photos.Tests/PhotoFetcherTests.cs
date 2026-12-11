@@ -78,4 +78,18 @@ public sealed class PhotoFetcherTests
         await Assert.ThrowsAsync<HttpRequestException>(
             () => fetcher.FetchAsync("nature", "landscape", "bad-key"));
     }
+
+    [Fact]
+    public async Task FetchAsync_Orientation_IsEscapedIntoOneParameter()
+    {
+        var handler = new FakeHttpMessageHandler("[]");
+        var fetcher = new PhotoFetcher(new HttpClient(handler));
+
+        await fetcher.FetchAsync("nature", "landscape&client_id=x", "fake-key");
+
+        var query = System.Web.HttpUtility.ParseQueryString(handler.LastRequestUri!.Query);
+        Assert.Equal("landscape&client_id=x", query["orientation"]);
+        Assert.Null(query["client_id"]);
+        Assert.Equal("20", query["count"]);
+    }
 }

@@ -163,7 +163,9 @@ public sealed class WeatherFetcher(HttpClient http)
             var aqi = doc.RootElement.GetProperty("current").GetProperty("us_aqi");
             return aqi.ValueKind == JsonValueKind.Number ? (int)Math.Round(aqi.GetDouble()) : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
+                                   // HttpClient's timeout, not the caller giving up
+                                   || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return null;
         }

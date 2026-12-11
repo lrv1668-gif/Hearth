@@ -1,6 +1,7 @@
 <script lang="ts">
     import { calendarStore } from '#lib/stores/CalendarStore.svelte.ts';
     import { fitAgenda } from '#lib/frame/agenda.ts';
+    import { eventTime } from '#lib/utils.ts';
     import FrameEmpty from '../FrameEmpty.svelte';
 
     // `lines`: the slot's line budget. L sets the headings and titles a step larger.
@@ -13,11 +14,6 @@
     // In body lines: a day heading with the space above it, and an event row.
     const costs = $derived(large ? { headingLines: 2.1, rowLines: 1.75 } : { headingLines: 1.75, rowLines: 1.45 });
     const days = $derived(fitAgenda(calendarStore.items, now, lines * (twoColumns ? 2 : 1), costs));
-
-    function eventTime(start: string, allDay: boolean): string {
-        if (allDay) return 'All day';
-        return new Date(start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    }
 </script>
 
 <!--
@@ -45,7 +41,7 @@ rail (FrameComingUp).
                         {#each day.events as event (event.id)}
                             <li class="grid grid-cols-[--spacing(40)_minmax(0,1fr)] items-baseline gap-6">
                                 <span class="type-label text-right text-(--text-2)">
-                                    {eventTime(event.start!, event.is_all_day)}
+                                    {eventTime(event) ?? 'All day'}
                                 </span>
                                 <span class="truncate {large ? 'type-subtitle' : 'type-body'}">{event.title}</span>
                             </li>

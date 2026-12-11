@@ -180,17 +180,21 @@ namespace Tasks
                     cmd => cmd.AddParam("$id", id));
                 if (row is { SeriesId: { } sid, DueDate: { } from })
                 {
-                    // "All future": this instance and every later one; earlier ones stay as history
-                    db.NonQuery("DELETE FROM lu_tasks WHERE series_id = $sid AND date(due_date) >= date($from)", cmd =>
+                    // One transaction: a delete without the end date would be regrown by the extension
+                    db.InTransaction(tx =>
                     {
-                        cmd.AddParam("$sid", sid);
-                        cmd.AddParam("$from", from.ToString("o"));
-                    });
-                    // End the series the day before, so the horizon extension doesn't regrow it
-                    db.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
-                    {
-                        cmd.AddParam("$sid", sid);
-                        cmd.AddParam("$end", from.Date.AddDays(-1).ToString("o"));
+                        // "All future": this instance and every later one; earlier ones stay as history
+                        tx.NonQuery("DELETE FROM lu_tasks WHERE series_id = $sid AND date(due_date) >= date($from)", cmd =>
+                        {
+                            cmd.AddParam("$sid", sid);
+                            cmd.AddParam("$from", from.ToString("o"));
+                        });
+                        // End the series the day before, so the horizon extension doesn't regrow it
+                        tx.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
+                        {
+                            cmd.AddParam("$sid", sid);
+                            cmd.AddParam("$end", from.Date.AddDays(-1).ToString("o"));
+                        });
                     });
                 }
                 else
@@ -199,9 +203,78 @@ namespace Tasks
             }
             else
             {
-                db.NonQuery("DELETE FROM lu_tasks WHERE id = $id",
-                    cmd => cmd.AddParam("$id", id));
+                db.InTransaction(tx =>
+                {
+                    KeepDeletedDayFromRegrowing(tx, id);
+                    tx.NonQuery("DELETE FROM lu_tasks WHERE id = $id",
+                        cmd => cmd.AddParam("$id", id));
+                });
             }
+        }
+
+        /// <summary>
+        /// The horizon extension grows a series on from its last row, so deleting that row alone
+        /// would see its day generated again; deleting any earlier row never regrows. Before
+        /// the last row goes, add the series' next occurrence after it, or — past the end date —
+        /// end the series the day before it, which no other row falls after.
+        /// </summary>
+        private static void KeepDeletedDayFromRegrowing(IDatabase tx, long id)
+        {
+            // Read the series the way ExtendNearingSeriesHorizonLocked does
+            var row = tx.QueryOne("""
+                SELECT t.series_id, t.due_date, t.recurrence_unit, t.recurrence_interval, t.recurrence_days,
+                       (SELECT MIN(e.recurrence_end_date) FROM lu_tasks e WHERE e.series_id = t.series_id) AS end_date,
+                       COALESCE(
+                           (SELECT CAST(strftime('%d', r.due_date) AS INTEGER) FROM lu_tasks r
+                            WHERE r.id = t.series_id AND r.due_date IS NOT NULL),
+                           (SELECT MAX(CAST(strftime('%d', e.due_date) AS INTEGER)) FROM lu_tasks e
+                            WHERE e.series_id = t.series_id)) AS anchor_day
+                FROM lu_tasks t
+                WHERE t.id = $id AND t.series_id IS NOT NULL AND t.due_date IS NOT NULL AND t.recurrence_unit IS NOT NULL
+                  -- The series' last row, done or not: no other row on or after its day
+                  AND NOT EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.id <> t.id
+                                    AND date(u.due_date) >= date(t.due_date))
+                  -- A series with nothing undone left stays dormant, as the horizon extension leaves it
+                  AND (t.done = 0 OR EXISTS (SELECT 1 FROM lu_tasks d WHERE d.series_id = t.series_id AND d.done = 0))
+                """,
+                r => new SeriesTail(
+                    r.Field<long>("series_id"),
+                    r.Field<DateTime>("due_date"),
+                    r.Field<string>("recurrence_unit")!,
+                    r.Field<int?>("recurrence_interval") ?? 1,
+                    r.Field<string?>("recurrence_days"),
+                    r.Field<DateTime?>("end_date"),
+                    r.Field<int?>("anchor_day")),
+                cmd => cmd.AddParam("$id", id));
+            if (row is not { } s) return;
+
+            var next = ComputeNextDue(s.DueDate.Date, s.Unit, s.Interval, s.Days, s.AnchorDay);
+            // A rule that doesn't move forward never regrows anything
+            if (next <= s.DueDate.Date) return;
+
+            if (s.EndDate is { } end && next > end.Date)
+            {
+                tx.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
+                {
+                    cmd.AddParam("$sid", s.SeriesId);
+                    cmd.AddParam("$end", s.DueDate.Date.AddDays(-1).ToString("o"));
+                });
+                return;
+            }
+
+            tx.NonQuery("""
+                INSERT INTO lu_tasks (title, due_date, due_time, description, assignee,
+                                      recurrence_unit, recurrence_interval, recurrence_days, series_id,
+                                      recurrence_end_date, is_countdown)
+                SELECT title, $due_date, due_time, description, assignee,
+                       recurrence_unit, recurrence_interval, recurrence_days, series_id,
+                       recurrence_end_date, is_countdown
+                FROM lu_tasks WHERE id = $id
+                """, cmd =>
+            {
+                cmd.AddParam("$due_date", next.ToString("o"));
+                cmd.AddParam("$id", id);
+            });
         }
 
         /// <summary>
@@ -248,6 +321,15 @@ namespace Tasks
             })));
         }
 
+        private sealed record SeriesTail(
+            long      SeriesId,
+            DateTime  DueDate,
+            string    Unit,
+            int       Interval,
+            string?   Days,
+            DateTime? EndDate,
+            int?      AnchorDay);
+
         private void ExtendNearingSeriesHorizon()
         {
             lock (_extendLock) ExtendNearingSeriesHorizonLocked();
@@ -256,6 +338,8 @@ namespace Tasks
         private void ExtendNearingSeriesHorizonLocked()
         {
             var threshold = Today.AddDays(30).ToString("o");
+            // A series still in use (an undone row) grows on from its last row, done or not, so
+            // a day before that — done, or deleted with "Just this" — is never generated again.
             // With a single MAX() aggregate SQLite takes the bare columns (id, recurrence_*) from
             // the tail row, which becomes the template. The end date is read across the whole
             // series so one row missing it can't let the series run past its end.
@@ -271,9 +355,10 @@ namespace Tasks
                            (SELECT MAX(CAST(strftime('%d', e.due_date) AS INTEGER)) FROM lu_tasks e
                             WHERE e.series_id = t.series_id)) AS anchor_day
                 FROM lu_tasks t
-                WHERE t.series_id IS NOT NULL AND t.done = 0
+                WHERE t.series_id IS NOT NULL
                 GROUP BY t.series_id
                 HAVING MAX(t.due_date) < $threshold
+                   AND EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.done = 0)
                 """,
                 r => (
                     SeriesId: r.GetInt64(0),

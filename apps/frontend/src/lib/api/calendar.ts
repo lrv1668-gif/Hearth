@@ -15,6 +15,7 @@ export interface CalendarItem {
     is_completed?: boolean | null; // null for events; true/false for tasks
     task_list_id?: string | null; // null for events; required for toggle endpoint
     html_link?: string | null; // direct URL to view in provider
+    days?: string[]; // household-local "YYYY-MM-DD" days it occurs on (a multi-day event lists each); use eventDays()
 }
 
 /** A calendar subscribed to by link (Settings → Connections). The link itself stays in the

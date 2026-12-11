@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Task, CalendarItem, Item } from '#lib/api.ts';
-    import { formatTime, eventDateKey, localDateKey as dateKey } from '#lib/utils.ts';
+    import { formatTime, eventDays, eventTime, localDateKey as dateKey } from '#lib/utils.ts';
     import {
         ArrowLeft,
         ArrowRight,
@@ -153,10 +153,8 @@
     let calItemsByDate = $derived.by(() => {
         const map: Record<string, CalendarItem[]> = {};
         for (const e of calItems) {
-            if (!e.start) continue;
-            const key = eventDateKey(e);
-            if (!key) continue;
-            (map[key] ??= []).push(e);
+            // A multi-day event shows in every day's cell
+            for (const key of eventDays(e)) (map[key] ??= []).push(e);
         }
         return map;
     });
@@ -378,9 +376,9 @@
                                             }}
                                             class="type-label min-w-0 flex-1 truncate text-left text-(--text-1) transition-opacity hover:opacity-70"
                                         >
-                                            {#if !calItem.is_all_day && calItem.start}
+                                            {#if eventTime(calItem)}
                                                 <span class="mr-0.5 text-(--text-2)">
-                                                    {formatTime(calItem.start.slice(11, 16))}
+                                                    {eventTime(calItem)}
                                                 </span>
                                             {/if}
                                             {calItem.title}

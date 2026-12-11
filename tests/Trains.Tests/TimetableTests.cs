@@ -76,7 +76,7 @@ public sealed class TimetableTests
 
         var result = await fetcher.FetchAsync("key", "stop-key", nextSeconds: 6000, limit: 200);
 
-        Assert.Contains("&next=6000&limit=200", handler.LastRequestUri?.Query);
+        Assert.Equal("?next=6000&limit=200", handler.LastRequestUri?.Query);
         Assert.Equal("2026-11-04T19:05:00Z", Assert.Single(result.Departures).ScheduledUtc);
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Xml.Linq;
 using Rss.Records;
@@ -50,7 +51,7 @@ public sealed class RssFetcher
                     .FirstOrDefault(l => l.Attribute("rel")?.Value != "self")
                     ?.Attribute("href")?.Value),
                 e.Element(Atom + "summary")?.Value ?? e.Element(Atom + "content")?.Value,
-                e.Element(Atom + "published")?.Value ?? e.Element(Atom + "updated")?.Value));
+                ToUtcIso(e.Element(Atom + "published")?.Value ?? e.Element(Atom + "updated")?.Value)));
             return (feedTitle, articles);
         }
 
@@ -61,7 +62,14 @@ public sealed class RssFetcher
             TitleSanitizer.ToPlainText(item.Element("title")?.Value),
             LinkSanitizer.ToSafeHref(item.Element("link")?.Value),
             item.Element("description")?.Value,
-            item.Element("pubDate")?.Value));
+            ToUtcIso(item.Element("pubDate")?.Value)));
         return (channelTitle, rssArticles);
     }
+
+    /// <summary>
+    /// A feed's date as ISO 8601 UTC, so /rss/articles' ordinal sort is a time sort (RFC 822's
+    /// leading weekday or a local offset would not be); null when it doesn't parse.
+    /// </summary>
+    private static string? ToUtcIso(string? value) =>
+        Headlines.ParseDate(value)?.ToString("o", CultureInfo.InvariantCulture);
 }

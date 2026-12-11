@@ -59,19 +59,19 @@ public sealed class SportsService(EspnFetcher fetcher, IFusionCache cache, ILogg
         foreach (var key in followed.Select(t => t.League).Distinct())
         {
             if (Leagues.Find(key) is not { } league) continue;
-            scoreboards[key] = await TryAsync(() => ScoreboardAsync(league, ct), $"the {league.Name} scoreboard") ?? [];
+            scoreboards[key] = await TryAsync(() => ScoreboardAsync(league, ct), $"the {league.Name} scoreboard", ct) ?? [];
         }
 
         var teams = new List<TeamGames>();
         foreach (var team in followed)
         {
             if (Leagues.Find(team.League) is not { } league) continue;
-            var results  = await TryAsync(() => ScheduleAsync(league, team.Id, ScheduleKind.Results, ct), $"{team.Name}'s results");
+            var results  = await TryAsync(() => ScheduleAsync(league, team.Id, ScheduleKind.Results, ct), $"{team.Name}'s results", ct);
             // Out of the postseason (or into the offseason): the last result is the regular-season finale
             if (results is not null && !results.Any(g => g.Completed))
-                results = await TryAsync(() => ScheduleAsync(league, team.Id, ScheduleKind.RegularSeason, ct), $"{team.Name}'s season");
+                results = await TryAsync(() => ScheduleAsync(league, team.Id, ScheduleKind.RegularSeason, ct), $"{team.Name}'s season", ct);
             var fixtures = league.Sport == "soccer"
-                ? await TryAsync(() => ScheduleAsync(league, team.Id, ScheduleKind.Fixtures, ct), $"{team.Name}'s fixtures")
+                ? await TryAsync(() => ScheduleAsync(league, team.Id, ScheduleKind.Fixtures, ct), $"{team.Name}'s fixtures", ct)
                 : null;
 
             var games = (results ?? []).Concat(fixtures ?? []).Concat(scoreboards.GetValueOrDefault(team.League, []));
@@ -132,10 +132,10 @@ public sealed class SportsService(EspnFetcher fetcher, IFusionCache cache, ILogg
             ScoreboardOptions, ct);
 
     /// <summary>One failed feed drops only its games, not the whole board.</summary>
-    private async Task<List<Game>?> TryAsync(Func<Task<List<Game>>> fetch, string what)
+    private async Task<List<Game>?> TryAsync(Func<Task<List<Game>>> fetch, string what, CancellationToken ct)
     {
         try { return await fetch(); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Failed to fetch {What} from ESPN", what);
             return null;

@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Task, CalendarItem, Item } from '#lib/api.ts';
-    import { calendarLabel, formatTime } from '#lib/utils.ts';
+    import { calendarLabel, eventTime, formatTime } from '#lib/utils.ts';
     import { Calendar as CalendarIcon } from '@lucide/svelte';
     import TaskCheckbox from './TaskCheckbox.svelte';
 
@@ -74,9 +74,9 @@ One day's tasks and calendar items as rows — shared by the day overflow modal 
                         class="min-w-0 flex-1 text-left transition-opacity hover:opacity-70"
                     >
                         <span class="type-body block truncate text-(--text-1)">
-                            {#if !calItem.is_all_day && calItem.start}
+                            {#if eventTime(calItem)}
                                 <span class="type-label mr-1 text-(--text-2)">
-                                    {formatTime(calItem.start.slice(11, 16))}
+                                    {eventTime(calItem)}
                                 </span>
                             {/if}
                             {calItem.title}

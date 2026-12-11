@@ -23,6 +23,16 @@
         -Server
     }
 
+    # Only Hearth's own names: HEARTH_HOST, localhost, caddy (the renderer's FRAME_BASE_URL)
+    # and IP addresses. A name that isn't Hearth's but points here is DNS rebinding — a page
+    # on evil.example whose name now resolves to this host, so to the browser it's the same
+    # origin as the API and passes every check below. Separate lines: all must hold.
+    @unknownHost {
+        not host {$HEARTH_HOST:localhost}
+        not host localhost caddy
+        not header_regexp Host ^(\d{1,3}(\.\d{1,3}){3}|\[[0-9A-Fa-f:.]+\])(:\d+)?$
+    }
+
     # Hearth has no login, so a page anywhere else must not be able to change things here.
     # Browsers preflight JSON writes (and no service allows them), but not a form post or a
     # body-less POST — photo uploads, the frame's mode and palette buttons. Browsers label
@@ -35,6 +45,13 @@
         not header Sec-Fetch-Site same-origin
         not header Sec-Fetch-Site none
     }
+    # Browsers that predate Sec-Fetch-Site (or proxies that strip it) still send Origin on a
+    # write: it must be this site's own scheme and host, which the allowlist above vouches for
+    @foreignOrigin {
+        not method GET HEAD OPTIONS
+        header Origin *
+        not header Origin {http.request.scheme}://{http.request.hostport}
+    }
     # A full Chromium capture per request: another page's <img> mustn't be able to queue them
     @crossOriginRender {
         path /display/preview*
@@ -42,9 +59,15 @@
         not header Sec-Fetch-Site same-origin
         not header Sec-Fetch-Site none
     }
-    # A rewrite, because it runs before every handle below; a respond here would sort after them
+    # A rewrite, because it runs before every handle below; a respond here would sort after
+    # them. Only the first matching rewrite applies, so the host check goes first
+    rewrite @unknownHost /unknown-host
     rewrite @crossOriginWrite /cross-site-blocked
+    rewrite @foreignOrigin /cross-site-blocked
     rewrite @crossOriginRender /cross-site-blocked
+    handle /unknown-host {
+        respond "unknown host name" 421
+    }
     handle /cross-site-blocked {
         respond "cross-site requests are not allowed" 403
     }
@@ -106,8 +129,8 @@
     }
 }
 
-# Plain HTTP on any hostname — local dev, and LAN clients like the frame that
-# don't need TLS
+# Plain HTTP — local dev, and LAN clients like the frame that don't need TLS. Any
+# address reaches it, but the (hearth) snippet answers only Hearth's own names (421)
 :80 {
     import hearth
 }

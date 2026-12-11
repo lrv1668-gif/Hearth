@@ -13,3 +13,6 @@ var app = builder.Build();
 app.InitializeWebAppForRss();
 
 app.Run();
+
+// For WebApplicationFactory in Rss.Tests
+public partial class Program;

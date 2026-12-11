@@ -35,21 +35,15 @@ public static class WebApplicationExtensions
             var zone = HouseholdDay.Zone((await home.GetAsync(ct)).TimeZone);
             var options = CacheOptions.Duplicate(HouseholdDay.NextMidnight(now, zone) - now);
 
-            try
-            {
-                var quote = await cache.GetOrSetAsync<QuoteItem>(
+            var (quote, error) = await Upstream.GetOr502Async(
+                () => cache.GetOrSetAsync<QuoteItem>(
                     CacheKey,
                     async (_, token) => await fetcher.FetchAsync(token)
                         ?? throw new InvalidOperationException("ZenQuotes returned no quote"),
                     options,
-                    ct);
-                return Results.Ok(quote);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                app.Logger.LogError(ex, "Failed to fetch daily quote from ZenQuotes");
-                return Results.Problem("No quote available", statusCode: 503);
-            }
+                    ct).AsTask(),
+                app.Logger, "the daily quote from ZenQuotes", "quote fetch failed", ct);
+            return error ?? Results.Ok(quote);
         });
     }
 }

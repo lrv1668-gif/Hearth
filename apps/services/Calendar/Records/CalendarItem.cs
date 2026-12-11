@@ -13,5 +13,6 @@ public record CalendarItem(
     string Provider,       // "google"
     bool? IsCompleted,     // null for events; true/false for tasks
     string? TaskListId,    // null for events; needed for toggle endpoint
-    string? HtmlLink       // direct URL to view in provider (event page or tasks.google.com)
+    string? HtmlLink,      // direct URL to view in provider (event page or tasks.google.com)
+    IReadOnlyList<string>? Days = null  // household-local "YYYY-MM-DD" days it occurs on; set by /calendar/items (see CalendarDays)
 );

@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
         services.AddHearthHomeLocation();
         services.AddSingleton<UploadStore>();
         services.AddSingleton<PhotoGroupStore>();
-        services.AddHttpClient<PhotoFetcher>();
+        services.AddHttpClient<PhotoFetcher>(http => http.Timeout = TimeSpan.FromSeconds(10));
 
         services.AddKeyedSingleton<IPhotoSource, UnsplashPhotoSource>("unsplash");
         services.AddKeyedSingleton<IPhotoSource, LocalPhotoSource>("local");
