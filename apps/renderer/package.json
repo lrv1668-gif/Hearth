@@ -9,7 +9,7 @@
         "test": "node --test"
     },
     "dependencies": {
-        "canvas": "^3.2.3",
+        "canvas": "^3.2.4",
         "epdoptimize": "^1.4.2",
         "playwright": "1.63.0"
     }
