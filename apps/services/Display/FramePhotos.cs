@@ -131,15 +131,12 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
     public static string Query(IReadOnlyList<string>? categories) =>
         categories is { Count: > 0 } ? string.Join(',', categories) : "nature";
 
-    /// <summary>The photos Photos holds per Unsplash search (PhotoFetcher's count) — "both" weighs uploads against it.</summary>
-    public const int UnsplashPool = 20;
-
     /// <summary>
-    /// Which source to draw from: "both" picks uploads in proportion to how many there are
-    /// against <see cref="UnsplashPool"/>, so every photo comes round about as often (photos.ts resolveSource).
+    /// Which source to draw from: "both" is an even split between the uploads and Unsplash, however
+    /// many uploads there are — Unsplash when there are none (photos.ts resolveSource).
     /// </summary>
     public static string ResolveSource(string source, int uploads, double random) =>
-        source != "both" ? source : random < (double)uploads / (uploads + UnsplashPool) ? "local" : "unsplash";
+        source != "both" ? source : uploads > 0 && random < 0.5 ? "local" : "unsplash";
 
     /// <summary>
     /// The next of <paramref name="from"/> in a shuffled pass through them all: one at random not in

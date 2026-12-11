@@ -35,13 +35,11 @@ describe('resolveSource', () => {
         expect(resolveSource('local', 0)).toBe('local');
     });
 
-    it('weighs "both" by the uploads against the Unsplash pool', () => {
-        // 5 uploads of 25 photos: a fifth of the time
-        expect(resolveSource('both', 5, 0.19)).toBe('local');
-        expect(resolveSource('both', 5, 0.21)).toBe('unsplash');
-        // 60 of 80: three quarters
-        expect(resolveSource('both', 60, 0.74)).toBe('local');
-        expect(resolveSource('both', 60, 0.76)).toBe('unsplash');
+    it('splits "both" evenly however many uploads there are', () => {
+        expect(resolveSource('both', 5, 0.49)).toBe('local');
+        expect(resolveSource('both', 5, 0.51)).toBe('unsplash');
+        expect(resolveSource('both', 200, 0.49)).toBe('local');
+        expect(resolveSource('both', 200, 0.51)).toBe('unsplash');
     });
 
     it('uses Unsplash for "both" when there are no uploads', () => {

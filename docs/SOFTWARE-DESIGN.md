@@ -567,7 +567,7 @@ Stored in `apps/services/Photos/.env`:
 
 ### Frontend integration
 
-Ambient photos are chosen once for every display: the **photo source** (Unsplash, your uploads, or both) and **categories** live in the shared frame settings (`FrameSettingsStore` → Display service), set in Settings → Photos. The frame's Ambient mode picks with them in the Display service (`FramePhotos`), the browser `/ambient` slideshow through `lib/photos.ts` — the same rules in both (`resolveSource` — "both" picks an upload in proportion to the uploads against the 20 photos Photos holds per Unsplash search, so each photo comes round about as often; `photoQuery` — categories joined into the `query` param, `nature` when none; `uploadToPhoto`).
+Ambient photos are chosen once for every display: the **photo source** (Unsplash, your uploads, or both) and **categories** live in the shared frame settings (`FrameSettingsStore` → Display service), set in Settings → Photos. The frame's Ambient mode picks with them in the Display service (`FramePhotos`), the browser `/ambient` slideshow through `lib/photos.ts` — the same rules in both (`resolveSource` — "both" is an even split between the uploads and Unsplash, however many uploads there are (Unsplash when there are none); `photoQuery` — categories joined into the `query` param, `nature` when none; `uploadToPhoto`).
 
 `/ambient` (`routes/ambient/+page.svelte`) loads the shared settings, opens on the frame's current Ambient photo (`GET /display/photo?mode=ambient`, so it starts on the picture the panel shows; its own pick if Display has none), then fetches a new photo on each cadence interval (shuffling through uploads for "My photos"). Its playback stays per browser in `SettingsStore`:
 
