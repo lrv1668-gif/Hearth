@@ -290,4 +290,24 @@ public sealed class TaskStoreTests : IDisposable
             .Select(t => t.DueDate).OrderBy(d => d).ToList();
         Assert.Equal([start, start.AddDays(1)], remaining);
     }
+
+    [Fact]
+    public void Delete_WithSeriesWhenEndingTheSeriesFails_KeepsTheInstances()
+    {
+        var start = Today;
+        var created = _store.Create("Daily", start, null, null, null, "day", 1, null, start.AddDays(4));
+        var third = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == start.AddDays(2));
+        // The second statement (ending the series) fails after the first (the delete) has run
+        _db.Db.NonQuery("""
+            CREATE TRIGGER fail_end BEFORE UPDATE OF recurrence_end_date ON lu_tasks
+            BEGIN SELECT RAISE(ABORT, 'boom'); END
+            """);
+
+        Assert.ThrowsAny<System.Data.Common.DbException>(() => _store.Delete(third.Id, series: true));
+
+        // Read the table directly: List() would regrow deleted rows from the unchanged end date
+        var ids = _db.Db.Query($"SELECT id FROM lu_tasks WHERE series_id = {created.Id}", r => r.GetInt64(0));
+        Assert.Contains(third.Id, ids);
+        Assert.Equal(5, ids.Count());
+    }
 }

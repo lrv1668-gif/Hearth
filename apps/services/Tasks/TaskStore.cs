@@ -180,17 +180,21 @@ namespace Tasks
                     cmd => cmd.AddParam("$id", id));
                 if (row is { SeriesId: { } sid, DueDate: { } from })
                 {
-                    // "All future": this instance and every later one; earlier ones stay as history
-                    db.NonQuery("DELETE FROM lu_tasks WHERE series_id = $sid AND date(due_date) >= date($from)", cmd =>
+                    // One transaction: a delete without the end date would be regrown by the extension
+                    db.InTransaction(tx =>
                     {
-                        cmd.AddParam("$sid", sid);
-                        cmd.AddParam("$from", from.ToString("o"));
-                    });
-                    // End the series the day before, so the horizon extension doesn't regrow it
-                    db.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
-                    {
-                        cmd.AddParam("$sid", sid);
-                        cmd.AddParam("$end", from.Date.AddDays(-1).ToString("o"));
+                        // "All future": this instance and every later one; earlier ones stay as history
+                        tx.NonQuery("DELETE FROM lu_tasks WHERE series_id = $sid AND date(due_date) >= date($from)", cmd =>
+                        {
+                            cmd.AddParam("$sid", sid);
+                            cmd.AddParam("$from", from.ToString("o"));
+                        });
+                        // End the series the day before, so the horizon extension doesn't regrow it
+                        tx.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
+                        {
+                            cmd.AddParam("$sid", sid);
+                            cmd.AddParam("$end", from.Date.AddDays(-1).ToString("o"));
+                        });
                     });
                 }
                 else
