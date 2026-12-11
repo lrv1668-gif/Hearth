@@ -51,7 +51,7 @@ public static class WebApplicationExtensions
                     results.Add(await cache.GetOrSetAsync<StopDepartures>(
                         $"trains:{stopKey}", (_, token) => fetcher.FetchAsync(apiKey, stopKey, ct: token), CacheOptions, ct));
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     app.Logger.LogError(ex, "Failed to fetch departures for stop {StopKey}", stopKey);
                 }
@@ -99,7 +99,7 @@ public static class WebApplicationExtensions
                             await fetcher.FetchAsync(apiKey, stopKey, Timetable.NextSeconds(now), Timetable.FetchLimit, token), now),
                         options, ct));
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     app.Logger.LogError(ex, "Failed to fetch the timetable for stop {StopKey}", stopKey);
                 }

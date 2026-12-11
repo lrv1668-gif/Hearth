@@ -74,11 +74,28 @@ public sealed class Headlines(RssFeeds feeds, IFusionCache cache, TimeProvider c
         return picked;
     }
 
+    // RFC 822's named zones, which DateTimeOffset doesn't read (GMT and Z it does)
+    private static readonly Dictionary<string, string> Rfc822Zones = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["UT"]  = "+0000",
+        ["EST"] = "-0500", ["EDT"] = "-0400",
+        ["CST"] = "-0600", ["CDT"] = "-0500",
+        ["MST"] = "-0700", ["MDT"] = "-0600",
+        ["PST"] = "-0800", ["PDT"] = "-0700",
+    };
+
     /// <summary>RSS dates are RFC 822 ("Tue, 04 Nov 2026 09:00:00 GMT"), Atom's ISO 8601.</summary>
-    internal static DateTimeOffset? ParseDate(string? value) =>
-        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+    internal static DateTimeOffset? ParseDate(string? value)
+    {
+        value = value?.Trim();
+        var space = value?.LastIndexOf(' ') ?? -1;
+        if (space > 0 && Rfc822Zones.TryGetValue(value![(space + 1)..], out var offset))
+            value = $"{value[..space]} {offset}";
+
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
             ? date.ToUniversalTime()
             : null;
+    }
 
     private static string Key(IEnumerable<string> urls, int count) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{count}\n{string.Join('\n', urls)}")))[..16];

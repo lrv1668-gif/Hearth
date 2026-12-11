@@ -69,18 +69,11 @@ public static class WebApplicationExtensions
             return (null, Results.Json(new { error = "location not configured" }, statusCode: 503));
         }
 
-        try
-        {
-            // Fail-safe serves the last good snapshot when Open-Meteo is down; this only throws when nothing was ever cached.
-            var snapshot = await cache.GetOrSetAsync<WeatherSnapshot>(
+        // Fail-safe serves the last good snapshot when Open-Meteo is down; this only fails when nothing was ever cached.
+        return await Upstream.GetOr502Async(
+            () => cache.GetOrSetAsync<WeatherSnapshot>(
                 CacheKey(lat, lon, location.Metric),
-                (_, token) => fetcher.FetchAsync(lat, lon, location.Metric, token), CacheOptions, ct);
-            return (snapshot, null);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            app.Logger.LogError(ex, "Failed to fetch weather");
-            return (null, Results.Json(new { error = "weather fetch failed" }, statusCode: 502));
-        }
+                (_, token) => fetcher.FetchAsync(lat, lon, location.Metric, token), CacheOptions, ct).AsTask(),
+            app.Logger, "the weather from Open-Meteo", "weather fetch failed", ct);
     }
 }

@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using Hearth.TestUtilities;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Tasks.Records;
 
 namespace Tasks.Tests;
@@ -10,11 +13,15 @@ namespace Tasks.Tests;
 public sealed class TaskEndpointTests : IDisposable
 {
     private readonly TempDatabase _db = new();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 14, 9, 0, 0, TimeSpan.Zero));
     private readonly WebApplicationFactory<Program> _factory;
+
+    private DateTime Today => _time.GetUtcNow().UtcDateTime.Date;
 
     public TaskEndpointTests()
     {
-        _factory = HearthApp.Create<Program>("tasks", _db);
+        _factory = HearthApp.Create<Program>("tasks", _db,
+            host => host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_time)));
     }
 
     public void Dispose()
@@ -28,7 +35,7 @@ public sealed class TaskEndpointTests : IDisposable
         var response = await client.PostAsJsonAsync("/tasks", new
         {
             title = "Water plants",
-            due_date = DateTime.UtcNow.Date.AddDays(1),
+            due_date = Today.AddDays(1),
             description = "Ferns too",
             assignee = "Sam",
         });
@@ -100,7 +107,7 @@ public sealed class TaskEndpointTests : IDisposable
     public async Task Post_WeeklyOnChosenDays_CreatesTheSeries()
     {
         var client = _factory.CreateClient();
-        var start = DateTime.UtcNow.Date.AddDays(1);
+        var start = Today.AddDays(1);
 
         var response = await client.PostAsJsonAsync("/tasks", new
         {

@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
         services.AddSqliteDatabase("weather", "weather.db");
         services.AddSqliteDistributedCache("weather");
         services.AddHearthCache();
-        services.AddHttpClient<WeatherFetcher>();
+        services.AddHttpClient<WeatherFetcher>(http => http.Timeout = TimeSpan.FromSeconds(10));
         services.AddHearthHomeLocation();
 
         services.AddHearthWebDefaults();

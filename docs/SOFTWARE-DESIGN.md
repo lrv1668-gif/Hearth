@@ -26,7 +26,7 @@ Browser
         └── /*         → Frontend   :3000
 ```
 
-Every service is an independently deployable **ASP.NET Core 10 Minimal API** process with its own SQLite database — except Almanac, Quote and History, which keep nothing on disk.
+Every service is an independently deployable **ASP.NET Core (.NET 11) Minimal API** process. Nine of them (Tasks, Calendar, Weather, Spotify, Rss, Birds, Trains, Sports, Display) keep their own SQLite database; Almanac, Quote, History and Photos keep nothing on disk.
 
 ## Frontend
 
@@ -37,7 +37,7 @@ Every service is an independently deployable **ASP.NET Core 10 Minimal API** pro
 - Tailwind v4 for utility-first styling with a muted, theme-switchable palette
 - [Lucide Svelte](https://lucide.dev/guide/packages/lucide-svelte) for icons (`@lucide/svelte`)
 - API calls are centralised in `apps/frontend/src/lib/api/` — one module per service, gathered into `api` by `lib/api.ts`; all paths are relative (e.g. `/tasks`)
-- In development, Vite proxies each API path (`/tasks`, `/weather`, `/spotify`, `/photos`, `/rss`, `/quote`, `/history`, `/calendar`, `/birds`, `/almanac`, `/trains`, `/sports`) to its service's `$<NAME>_URL` env var; in production, Caddy handles the same routing
+- In development, Vite proxies each API path (`/tasks`, `/weather`, `/spotify`, `/photos`, `/rss`, `/quote`, `/history`, `/calendar`, `/birds`, `/almanac`, `/trains`, `/sports`, `/display`, plus `/logs` for Dozzle) to its service's `$<NAME>_URL` env var; in production, Caddy handles the same routing
 
 ### Shared UI components
 
@@ -72,7 +72,7 @@ Outside `ui/`, `TaskCheckbox` is the done checkbox for tasks and calendar tasks 
 
 | Route       | Description                                                                               |
 | ----------- | ----------------------------------------------------------------------------------------- |
-| `/`         | Dashboard — configurable widget columns (tasks, weather, countdowns, moon phase, news, quote) |
+| `/`         | Dashboard — configurable widget columns (agenda, weather, countdowns, moon phase, news, quote, today's arc, birds, almanac, trains, sports, now playing) |
 | `/calendar` | Calendar view with month grid and per-day task overflow modal                             |
 | `/ambient`  | Fullscreen photo slideshow; click or any keypress returns to `/`                          |
 | `/settings` | Sections (`?section=`): theme and type pickers, kiosk mode, home location and time zone, photos (collection — a thumbnail strip on the card, a full-width grid that marks each photo's uses (Photo mode's picks, groups, the frame pin; `photoUsage` in `lib/photos.ts`) and filters to picked or not-picked ones, a Select mode that deletes several at once, and a full-size viewer with captions, "Show on frame" and delete-with-confirm — source and categories, the frame's photo interval and Photo mode album, the browser slideshow), widget layout and visibility, service health and a link to the logs (Diagnostics) — a sidebar on wide screens (hidden with ⌘B / Ctrl+B), a drill-in list on phones |
@@ -263,14 +263,14 @@ A fluid type scale is defined in `app.css` using `clamp()`, exposed as `type-dis
 
 ## Backend Services
 
-Each domain is a small, self-contained **ASP.NET Core 10 Minimal API** service backed by **SQLite** (except Almanac, which is stateless).
+Each domain is a small, self-contained **ASP.NET Core (.NET 11) Minimal API** service. The nine that store anything are backed by **SQLite**; Almanac, Quote, History and Photos are stateless (in-memory cache at most).
 
 | Service    | Port | Status      | Responsibility                                                       |
 | ---------- | ---- | ----------- | ---------------------------------------------------------------------|
 | `tasks`    | 8081 | Implemented | Task CRUD with due dates, recurrence, and countdown events           |
 | `weather`  | 8082 | Implemented | Polls Open-Meteo, caches current + forecast                          |
 | `spotify`  | 8083 | Implemented | Spotify OAuth + now-playing                                          |
-| `photos`   | 8084 | Implemented | Fetches Unsplash photos, caches batch for 24 hours                   |
+| `photos`   | 8084 | Implemented | Fetches Unsplash photos, caches batch for 24 hours (in memory)                 |
 | `rss`      | 8085 | Implemented | Fetches RSS/Atom feed articles, caches for 30 minutes; the frame's hourly Headlines |
 | `quote`    | 8086 | Implemented | Fetches daily quote from ZenQuotes, caches until next day            |
 | `history`  | 8095 | Implemented | Wikipedia's "On this day" events for the household's date, cached until local midnight |
@@ -291,7 +291,7 @@ Three shared projects live under `apps/services/` and are referenced by service 
 
 | Project             | Responsibility                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `Data.Abstractions` | `IDatabase` interface (`NonQuery`, `Query`, `QueryOne`, and `NonQueryBatch` — one statement run for many parameter sets in a single transaction) and `DbCommandExtensions`; depends only on `System.Data.Common` (BCL) — no SQLite or other NuGet packages |
+| `Data.Abstractions` | `IDatabase` interface (`NonQuery`, `Query`, `QueryOne`, `NonQueryBatch` — one statement run for many parameter sets in a single transaction — and `InTransaction(work)` — several statements on one connection that all land or none do; `work` uses the `IDatabase` it is handed, not the outer one) and `DbCommandExtensions`; depends only on `System.Data.Common` (BCL) — no SQLite or other NuGet packages |
 | `Data`              | `Database` — the concrete SQLite implementation of `IDatabase` — plus `AddSqliteDatabase(key, defaultDbFileName)`, an `IServiceCollection` extension that reads `DB_PATH` and registers the keyed singleton, and `SqliteDistributedCache` / `AddSqliteDistributedCache(key)` — an `IDistributedCache` over that same database, used as FusionCache's L2. The only project that references `Microsoft.Data.Sqlite`. |
 | `ServiceDefaults`   | ASP.NET Core + FusionCache (no SQLite) library referenced by **all 13** services, including the four with no SQLite database (Photos, Quote, History, Almanac). Provides `AddHearthWebDefaults()` (snake_case JSON; deliberately no CORS — every service is reached same-origin through Caddy or the Vite proxy, so a cross-origin policy would only let other sites read and change household data), the shared `HearthJson.SnakeCaseLower` options instance, `ConfigRequirement` (`RequireOrFail` / `WarnIfMissing`) for validating required env vars, `AddHearthDataProtection(appName)` for services that need to encrypt values at rest (keys persisted to `<DB_PATH dir>/keys`), `FeedUrlValidator` and `PinnedHttpHandler` for fetching a caller-supplied URL without reaching non-public addresses (Rss's feeds, Calendar's subscription links), `OAuthStateStore` for the CSRF `state` of OAuth sign-ins in flight (10-minute, single-use, expired entries swept on each new one — Spotify and Calendar), `AddHearthCache()` (FusionCache — see below), `AddHearthHomeLocation()` (the shared home location — see below), and the health checks behind Settings → Diagnostics (`MapHearthHealth` — see below). |
 
@@ -306,13 +306,20 @@ JSON responses use `JsonNamingPolicy.SnakeCaseLower` (via `HearthJson.SnakeCaseL
 
 ### Upstream response caching (FusionCache)
 
-Services that proxy a third-party API with a simple "fetch, cache, serve" shape — Weather, Birds, Trains, Quote — cache through [FusionCache](https://github.com/ZiggyCreatures/FusionCache) (`IFusionCache.GetOrSetAsync`) instead of hand-written cache tables. `ServiceDefaults.AddHearthCache()` registers it with:
+Services that proxy a third-party API with a simple "fetch, cache, serve" shape — Weather, Birds, Trains, Quote, Rss, Sports, Spotify, Calendar, History, Photos, Display and Almanac — cache through [FusionCache](https://github.com/ZiggyCreatures/FusionCache) (`IFusionCache.GetOrSetAsync`) instead of hand-written cache tables. `ServiceDefaults.AddHearthCache()` registers it with:
 
 - **Fail-safe** on: when a refresh fails, the last good value keeps being served (up to the entry's `FailSafeMaxDuration`) instead of an error. Endpoints only return `502` when nothing was ever cached.
-- **SQLite L2** when the service registered one via `AddSqliteDistributedCache(key)` (a `distributed_cache` table in the service's own `DB_PATH` file), so cached values survive container restarts. Without one (Quote), the cache is memory-only. Expired rows are purged on a write at most every 10 minutes. `Database` opens every file in WAL mode, so reads don't wait on a write.
+- **SQLite L2** when the service registered one via `AddSqliteDistributedCache(key)` (a `distributed_cache` table in the service's own `DB_PATH` file), so cached values survive container restarts. Without one (Quote, History, Photos, Display, Almanac, Spotify), the cache is memory-only and doesn't survive a restart. Expired rows are purged on a write at most every 10 minutes. `Database` opens every file in WAL mode, so reads don't wait on a write.
 - `HearthJson.SnakeCaseLower` serialization for the L2 payloads.
 
 Each service sets its own `FusionCacheEntryOptions` (duration + fail-safe window) next to its endpoint, plus `FactorySoftTimeout = HearthCache.SoftTimeout` (1 s) and `EagerRefreshThreshold = HearthCache.EagerRefresh` (0.9). These go on every entry because FusionCache's default entry options don't apply to a call that passes its own. Together they mean an expired entry never holds a request up: a hit in the last 10% of the duration refreshes in the background, and a refresh slower than a second serves the stale value while it finishes in the background. Calendar keeps its own relational SQLite cache for Google's items (its subscribed calendars go through FusionCache).
+
+Upstream failures, timeouts included:
+
+- The third-party API clients — Weather, Birds, Trains, Quote, History, Sports, Photos (Unsplash), Spotify and Display's geocoder — have a 10 s `Timeout` rather than .NET's 100 s default, so a hung upstream fails fast. Feeds (15 s), the home-location read (3 s) and the renderer (110 s) keep their own.
+- An endpoint reads through `Upstream.GetOr502Async(fetch, logger, source, error, ct)` (ServiceDefaults): it runs the `GetOrSetAsync`, and when that throws — the upstream failed with nothing cached — logs it once and answers `502 { error }`. Fetchers throw rather than log and return null, so a failure is logged once.
+- An `HttpClient` timeout throws a `TaskCanceledException` while the request's own token is not cancelled, so a catch that only skips cancellation filters on `ex is not OperationCanceledException || !ct.IsCancellationRequested` — `when (ex is not OperationCanceledException)` alone lets a timeout escape as a `500`. Only the client going away propagates.
+- Where one part's failure must not fail the whole response — a Trains stop, a Sports feed, Weather's air quality — that part has its own catch with the same filter.
 
 ### Home location and time zone
 
@@ -338,7 +345,7 @@ Every service answers `GET /<prefix>/health` (`app.MapHearthHealth(prefix)`) wit
 - `AddDatabase(key)` — `SELECT 1` against the keyed `IDatabase`; Unhealthy when it fails.
 - `AddRequiredConfig("VAR", …)` — Degraded, naming the unset env vars (never their values). Integrations are optional, so a household that never set up trains sees a warning, not a failure.
 - `AddHomeLocation()` — Degraded when neither Settings → Home nor the env vars give coordinates (Weather, Birds, Almanac).
-- `upstream` — added by `AddHearthCache()`: `UpstreamFailures` listens to FusionCache's factory error/success events and is Degraded while a key's refresh has failed and not succeeded since (within the last hour), naming the source by the key's prefix (`weather`, `birds`, …). Fail-safe hides these from the widgets, so this is where a dead API key or an outage shows.
+- `upstream` — added by `AddHearthCache()`: `UpstreamFailures` listens to FusionCache's factory error/success events and is Degraded while a key's refresh has failed and not succeeded since (within the last hour), naming the source by the key's prefix (`weather`, `birds`, …). A key ending in an hour or a day (`timetable:{stop}:{yyyyMMddHH}`, `onthisday:{yyyy-MM-dd}`) counts as the same fetch as the next period's, so its failure clears when that key succeeds. Fail-safe hides these from the widgets, so this is where a dead API key or an outage shows.
 - Display's `frame` check (`FrameHealthCheck`) — when the panel last rendered and the frame last checked in; Degraded while the last render failed.
 
 The frontend lists the services in `lib/constants/services.ts`, fetches each report through `api.health.service(id)` every 30 seconds, and turns it into a row with `summarizeHealth()` in `lib/diagnostics.ts`: Running, Not set up (only `config` is degraded — shown muted and left out of the "need attention" count, since integrations are optional), Needs attention, Not working, or Not responding. Calendar's health route needs its own Caddy and Vite proxy entry, because `/calendar` is a frontend page.
@@ -376,11 +383,13 @@ Recurring tasks use a **pre-generation** approach: when a task with a recurrence
 | `recurrence_end_date` | datetime                         | Optional last date for the series; no instances are generated beyond this date          |
 | `series_id`           | integer                          | Groups instances; equals the `id` of the first instance; `NULL` for non-recurring tasks |
 
-**Rolling horizon:** `GET /tasks` lazily extends any series whose last undone instance falls within 30 days, generating new rows up to `recurrence_end_date` (or 1 year if no end date is set). No background job is required.
+**Rolling horizon:** `GET /tasks` lazily extends any series that still has an undone instance and whose last row (done or not) falls within 30 days, generating new rows after that last row up to `recurrence_end_date` (or 1 year if no end date is set). Growing from the last row means a day before it — done, or deleted — is never generated again. No background job is required.
 
 **Marking done:** Marking an instance done simply sets `done = 1` on that row. Future instances already exist and remain unaffected.
 
-**Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it.
+**Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it — both in one transaction (`IDatabase.InTransaction`).
+
+**Deleting one instance:** `DELETE /tasks/{id}` ("Just this") removes that row only. Deleting an earlier row needs nothing more. Deleting the series' last row (done or not) would let the extension grow back over its day, so in the same transaction the series' next occurrence is added first, or — when it would fall after `recurrence_end_date` — the end date moves to the day before the deleted one, which no remaining row is after. An open-ended series' end date is never touched; deleting its only undone instance (when it is the last row) leaves the next occurrence in its place, so the series goes on. A series with nothing undone left stays dormant: deleting its done last row adds nothing.
 
 **Supported intervals:**
 
@@ -500,7 +509,7 @@ The frame's Last Played card (`FrameLastPlayed.svelte`, frame-only) reads `/spot
 
 ## Photos Service
 
-The `photos` service fetches portrait or landscape photos from the [Unsplash API](https://unsplash.com/developers) and caches a batch of 20 in memory (FusionCache) for 24 hours. The frontend `/ambient` route rotates through these photos at a user-configured cadence.
+The `photos` service fetches portrait or landscape photos from the [Unsplash API](https://unsplash.com/developers) and caches a batch of 20 in memory (FusionCache) for 24 hours — memory-only, so a restart refetches. The frontend `/ambient` route rotates through these photos at a user-configured cadence.
 
 ### Endpoints
 
@@ -537,7 +546,7 @@ Query param `query` (default: `nature`) is forwarded to the Unsplash random phot
 | Field      | Value                                                             |
 | ----------- | ------------------------------------------------------------------|
 | Batch size | 20 photos per fetch                                               |
-| TTL        | 24 hours                                                          |
+| TTL        | 24 hours (memory-only: lost on restart)                           |
 | Cache key  | Seasonal query and orientation (`unsplash:<query>:<orientation>`) — changing categories or the season fetches a new batch |
 | Season     | The query is expanded for the season; the hemisphere comes from the shared home location's latitude (northern when unset) |
 | Fallback   | Fail-safe serves the last batch for up to 7 days while Unsplash is down (retrying at most every 5 minutes); `404` when nothing was ever cached |
@@ -577,7 +586,7 @@ The `quote` service fetches the daily quote from the ZenQuotes API and caches it
 | ------ | -------- | -----------------------------------------------------------------|
 | `GET`  | `/quote` | Returns the current day's quote as `{ q: string, a: string }`  |
 
-The quote is held until the household's next local midnight (the zone saved in Settings → Home, read through `HomeLocationClient`; UTC when none is set), so it turns over with the day at home. Past that (or with none cached), the service re-fetches before responding (a re-fetch slower than a second serves the old quote and finishes in the background). On fetch failure, fail-safe returns the last cached quote (up to 24 hours old); if no quote has been fetched since the service started, it returns 503.
+The quote is held until the household's next local midnight (the zone saved in Settings → Home, read through `HomeLocationClient`; UTC when none is set), so it turns over with the day at home. Past that (or with none cached), the service re-fetches before responding (a re-fetch slower than a second serves the old quote and finishes in the background). On fetch failure, fail-safe returns the last cached quote (up to 24 hours old); if no quote has been fetched since the service started, it returns `502` with `{ "error": "quote fetch failed" }`.
 
 ### Caching
 
@@ -605,7 +614,7 @@ The `history` service (port 8095, no database) serves Wikipedia's curated "On th
 
 | Method | Path                  | Description |
 | ------ | --------------------- | ----------- |
-| `GET`  | `/history/onthisday`  | `OnThisDay` — `date` (the household's `yyyy-MM-dd`) and `events`: up to 6 `{ year, text, page_title }` (negative years are BC). `503` when nothing could be fetched |
+| `GET`  | `/history/onthisday`  | `OnThisDay` — `date` (the household's `yyyy-MM-dd`) and `events`: up to 6 `{ year, text, page_title }` (negative years are BC). `502` with `{ "error": "history fetch failed" }` when nothing could be fetched |
 
 `HistoryFetcher` calls `https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/{MM}/{DD}` (free, no key) with a generic descriptive `User-Agent`, as Wikimedia asks. Of the editors' picks it keeps six spread evenly across the years, oldest first (`Spread`), so the card reads like an almanac rather than leading with last year's news. "Today" is the date in the Settings → Home time zone (`HomeLocationClient`, else `TZ`, else UTC).
 
@@ -635,11 +644,11 @@ The `rss` service fetches articles from one or more user-configured RSS/Atom fee
 
 | Method | Path            | Description                                                                                |
 | ------ | ---------------- | ----------------------------------------------------------------------------------------------|
-| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]` sorted by publish date |
+| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]`, each feed's newest `count` articles first; `published_at` is ISO 8601 UTC (parsed from RFC 822 or ISO 8601) or null |
 
 Every supplied `url` is validated by `FeedUrlValidator` before any fetch (SSRF protection): only absolute `http`/`https` URLs are accepted, and the host — after DNS resolution when it is not an IP literal — must resolve exclusively to publicly routable addresses. Loopback, RFC 1918 private, link-local (including the `169.254.169.254` cloud metadata IP), CGNAT, multicast, and the IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped) are rejected, as is an IPv6 address carrying a disallowed IPv4 one (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, IPv4-compatible `::a.b.c.d`). A response over 5 MB fails the fetch. Any invalid or disallowed URL causes the endpoint to return `400 Bad Request` with an `error` message.
 
-`GET /rss/headlines` takes the same `url` params (validated the same way) and a `count` (default 8, at most 20) and returns `Headline[]` (`title`, `feed_title`, `published_at` — ISO 8601 UTC or null) for the frame's Headlines. `Headlines.Pick` parses each feed's dates (RFC 822 or ISO 8601), sorts newest first and takes from each feed in turn, freshest feed first, so one busy feed can't fill the column. The pick is cached per clock hour (keyed by a hash of the URLs and count) until the top of the next hour, so the panel redraws for news at most hourly even as the feeds update underneath.
+`GET /rss/headlines` takes the same `url` params (validated the same way) and a `count` (default 8, at most 20) and returns `Headline[]` (`title`, `feed_title`, `published_at` — ISO 8601 UTC or null) for the frame's Headlines. `Headlines.Pick` parses each feed's dates (RFC 822, named zones such as `EST` included, or ISO 8601), sorts newest first and takes from each feed in turn, freshest feed first, so one busy feed can't fill the column. The pick is cached per clock hour (keyed by a hash of the URLs and count) until the top of the next hour, so the panel redraws for news at most hourly even as the feeds update underneath.
 
 Feeds are fetched in parallel (`RssFeeds`, 15 s timeout each). A feed is re-fetched once its 30-minute entry expires (or in the background when it's asked for in the entry's last 3 minutes), by one request at a time however many screens ask. When a refresh fails, fail-safe keeps serving the last good copy for up to a day and retries every 5 minutes; a feed that has never been fetched successfully is left out of the response.
 
@@ -699,7 +708,7 @@ public interface ICalendarProvider
 
 ### SQLite schema
 
-`access_token`/`refresh_token` are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being written — the columns stay `TEXT` but hold protected payloads, not plaintext. A row that fails to decrypt is treated as absent, forcing re-auth.
+`access_token`/`refresh_token` are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being written — the columns stay `TEXT` but hold protected payloads, not plaintext. A row that fails to decrypt (say, a lost Data Protection key) is treated as absent — `/calendar/google/status` answers `authenticated: false` — forcing re-auth.
 
 ```sql
 -- One row per provider
@@ -1011,11 +1020,13 @@ Each team's games come from three ESPN calls, merged by event id with the latest
 /calendar/google/*  →  calendar:8087
 /calendar/items*    →  calendar:8087
 /calendar/ics*      →  calendar:8087
+/calendar/health    →  calendar:8087
 /birds/*            →  birds:8088
 /almanac/*          →  almanac:8089
 /display/*          →  display:8090
 /trains/*           →  trains:8091
 /sports/*           →  sports:8094
+/logs/*             →  dozzle:8080 (opt-in, `logs` profile)
 /                   →  frontend:3000
 ```
 

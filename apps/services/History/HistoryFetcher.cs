@@ -8,27 +8,19 @@ namespace History;
 /// Wikipedia's curated "On this day" events (the Wikimedia feed API — free, no key). Its
 /// content is CC BY-SA, so the frame credits Wikipedia wherever it shows them.
 /// </summary>
-public sealed class HistoryFetcher(HttpClient http, ILogger<HistoryFetcher> logger)
+public sealed class HistoryFetcher(HttpClient http)
 {
     public const int MaxEvents = 6;
 
-    /// <summary>The selected events for <paramref name="date"/>'s month and day, oldest first; null on failure.</summary>
-    public async Task<IReadOnlyList<HistoryEvent>?> FetchAsync(DateOnly date, CancellationToken ct = default)
+    /// <summary>The selected events for <paramref name="date"/>'s month and day, oldest first; throws when they can't be fetched.</summary>
+    public async Task<IReadOnlyList<HistoryEvent>> FetchAsync(DateOnly date, CancellationToken ct = default)
     {
         var url = string.Create(CultureInfo.InvariantCulture,
             $"https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/{date.Month:00}/{date.Day:00}");
-        try
-        {
-            using var response = await http.GetAsync(url, ct);
-            response.EnsureSuccessStatusCode();
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
-            return Parse(doc.RootElement);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Failed to fetch On this day from Wikipedia for {Date}", date);
-            return null;
-        }
+        using var response = await http.GetAsync(url, ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
+        return Parse(doc.RootElement);
     }
 
     internal static IReadOnlyList<HistoryEvent> Parse(JsonElement root)

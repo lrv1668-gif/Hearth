@@ -54,6 +54,19 @@ public sealed class SportsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Teams_EspnTimesOutWithNothingCached_Returns502WithError()
+    {
+        var timeout = new ThrowingHttpMessageHandler { Timeout = true };
+        using var factory = _factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>
+            services.AddHttpClient<EspnFetcher>().ConfigurePrimaryHttpMessageHandler(() => timeout)));
+
+        var response = await factory.CreateClient().GetAsync("/sports/leagues/nwsl/teams");
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("\"error\":\"teams fetch failed\"", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Follow_KnownTeam_SavesItsDetails()
     {
         var client = _factory.CreateClient();
