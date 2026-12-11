@@ -1,7 +1,7 @@
 // What the frame's lists show: today's tasks, the next events, the week ahead and
 // countdowns, picked from the task and calendar stores in local time.
 import type { CalendarItem, Task } from '#lib/api.ts';
-import { eventDateKey, formatTime, localDateKey } from '#lib/utils.ts';
+import { eventDateKey, eventDays, formatTime, localClock, localDateKey } from '#lib/utils.ts';
 
 /**
  * Pending, non-countdown tasks due today — what the e-paper frame's Daily "Today"
@@ -162,11 +162,17 @@ export function weekAhead(tasks: Task[], items: CalendarItem[], now: Date, days 
     for (const e of items) {
         if (!e.start || e.is_completed) continue;
         const timed = e.kind === 'event' && !e.is_all_day;
-        const start = new Date(e.start);
-        const hhmm = timed
-            ? `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`
-            : '';
-        byDay.get(eventDateKey(e))?.push({ title: e.title, time: timed ? formatTime(hhmm) : null, sortKey: hhmm });
+        const hhmm = timed ? localClock(e.start) : '';
+        const startKey = eventDateKey(e);
+        // A multi-day event is on every day it runs; its time belongs to the day it starts
+        for (const key of eventDays(e)) {
+            const starts = key === startKey;
+            byDay.get(key)?.push({
+                title: e.title,
+                time: timed && starts ? formatTime(hhmm) : null,
+                sortKey: starts ? hhmm : '',
+            });
+        }
     }
     for (const t of tasks) {
         if (t.is_countdown || t.done || !t.due_date) continue;

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { calendarStore } from '#lib/stores/CalendarStore.svelte.ts';
-    import { eventDateKey, localDateKey } from '#lib/utils.ts';
+    import { eventDateKey, eventTime, localDateKey } from '#lib/utils.ts';
     import { nextEvents, railDayLabel } from '#lib/frame/agenda.ts';
     import { getFrameScale, itemsThatFit } from '#lib/frame/layout.ts';
     import FrameEmpty from '../FrameEmpty.svelte';
@@ -19,11 +19,6 @@
         nextEvents(calendarStore.items, now, Math.min(6, itemsThatFit(lines, narrow ? 2.3 : 1.95)))
     );
     const todayKey = $derived(localDateKey(now));
-
-    function eventTime(start: string, allDay: boolean): string {
-        if (allDay) return 'All day';
-        return new Date(start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    }
 </script>
 
 <!--
@@ -49,7 +44,7 @@ today, open otherwise), and the title beside.
                                 {railDayLabel(event, now)}
                             </span>
                             <span class="type-label block leading-tight">
-                                {eventTime(event.start!, event.is_all_day)}
+                                {eventTime(event) ?? 'All day'}
                             </span>
                         </p>
                     {/if}
@@ -71,7 +66,7 @@ today, open otherwise), and the title beside.
                                 <span class="font-semibold tracking-[0.16em] uppercase">
                                     {railDayLabel(event, now)}
                                 </span>
-                                · {eventTime(event.start!, event.is_all_day)}
+                                · {eventTime(event) ?? 'All day'}
                             </p>
                         {/if}
                         <p class="type-body truncate">{event.title}</p>

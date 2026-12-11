@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Task, CalendarItem, Item } from '#lib/api.ts';
-    import { formatTime, eventDateKey, stripHtml, localDateKey as dateKey } from '#lib/utils.ts';
+    import { eventDays, eventTime, formatTime, localClock, stripHtml, localDateKey as dateKey } from '#lib/utils.ts';
     import { Calendar as CalendarIcon, ExternalLink, RefreshCw, X } from '@lucide/svelte';
     import ProviderIcon from '#lib/components/ProviderIcon.svelte';
     import TaskCheckbox from '#lib/components/TaskCheckbox.svelte';
@@ -49,8 +49,7 @@
     function timeKey(item: Item): string | null {
         if (item.kind === 'task') return item.data.due_time;
         if (item.data.is_all_day || !item.data.start) return null;
-        const d = new Date(item.data.start);
-        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        return localClock(item.data.start);
     }
 
     const itemComparator = (a: Item, b: Item): number => {
@@ -98,20 +97,21 @@
         }
 
         for (const e of calItems) {
-            if (!e.start) continue;
+            // An event on several days is listed under each of them. All-day calendar events
+            // always have a date — they never go into undated.
             const item: Item = { kind: 'event', data: e };
-            const key = eventDateKey(e);
-            if (key < todayKey || key >= cutoffKey) continue;
-            if (key === todayKey) {
-                todayItems.push(item);
-            } else if (key === tomorrowKey) {
-                tomorrowItems.push(item);
-            } else {
-                const bucket = futureMap.get(key) ?? [];
-                bucket.push(item);
-                futureMap.set(key, bucket);
+            for (const key of eventDays(e)) {
+                if (key < todayKey || key >= cutoffKey) continue;
+                if (key === todayKey) {
+                    todayItems.push(item);
+                } else if (key === tomorrowKey) {
+                    tomorrowItems.push(item);
+                } else {
+                    const bucket = futureMap.get(key) ?? [];
+                    bucket.push(item);
+                    futureMap.set(key, bucket);
+                }
             }
-            // All-day calendar events always have a date string — never go into undated.
         }
 
         const result: Group[] = [];
@@ -335,7 +335,7 @@
                                         <span
                                             class="type-label hidden w-14 flex-shrink-0 text-(--text-2) tabular-nums sm:block"
                                         >
-                                            {formatTime(timeKey(item) ?? '')}
+                                            {eventTime(calItem)}
                                         </span>
                                     {:else}
                                         <span class="hidden w-14 flex-shrink-0 sm:block"></span>
@@ -346,7 +346,7 @@
                                     >
                                         {#if !calItem.is_all_day}
                                             <span class="type-label block text-(--text-2) tabular-nums sm:hidden">
-                                                {formatTime(timeKey(item) ?? '')}
+                                                {eventTime(calItem)}
                                             </span>
                                         {/if}
                                         <span

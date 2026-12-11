@@ -157,6 +157,52 @@ describe('weekAhead', () => {
         ]);
     });
 
+    it('lists a multi-day event on every day it runs, with its time only on the first', () => {
+        const days = weekAhead(
+            [],
+            [
+                event({
+                    id: 'trip',
+                    title: 'Cabin',
+                    start: '2026-10-20',
+                    end: '2026-10-23',
+                    is_all_day: true,
+                    days: ['2026-10-20', '2026-10-21', '2026-10-22'],
+                }),
+                event({
+                    id: 'conf',
+                    title: 'Conference',
+                    start: '2026-10-20T09:00',
+                    end: '2026-10-21T17:00',
+                    days: ['2026-10-20', '2026-10-21'],
+                }),
+            ],
+            now
+        );
+        expect(days.map((d) => [d.label, d.entries.map((e) => [e.title, e.time])])).toEqual([
+            [
+                'Tomorrow',
+                [
+                    ['Cabin', null],
+                    ['Conference', '9AM'],
+                ],
+            ],
+            [
+                'Wed 21',
+                [
+                    ['Cabin', null],
+                    ['Conference', null],
+                ],
+            ],
+            ['Thu 22', [['Cabin', null]]],
+        ]);
+    });
+
+    it('falls back to the start day when the service sent no days', () => {
+        const days = weekAhead([], [event({ id: 'a', start: '2026-10-20', end: '2026-10-23', is_all_day: true })], now);
+        expect(days.map((d) => d.label)).toEqual(['Tomorrow']);
+    });
+
     it('ignores done tasks, countdowns, completed Google Tasks and days past the window', () => {
         const days = weekAhead(
             [task({ id: 1, done: true }), task({ id: 2, is_countdown: true }), task({ id: 3, due_date: '2026-10-26' })],

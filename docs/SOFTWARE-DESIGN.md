@@ -182,6 +182,8 @@ export type Item =
 ### Key utility functions (`utils.ts`)
 
 - `formatTime(time)` — Converts `"HH:MM"` (24h) to `"4PM"` / `"4:30PM"` format
+- `eventDays(event)` — Every `"YYYY-MM-DD"` day an event occurs on (the Calendar service's `days`, else its start day); the dashboard Agenda, the calendar grid and the frame's Week Ahead file a multi-day event under each
+- `eventTime(event)` / `localClock(time)` — A timed event's start as `"4PM"` / `"4:30PM"`, and any timestamp's local `"HH:MM"`: every view of an event's time goes through them, so a calendar written in another time zone reads the same everywhere (all-day gives `null`)
 - `eventDateKey(event)` — Returns `"YYYY-MM-DD"` in local time; slices all-day strings directly to avoid the UTC midnight shift `new Date("YYYY-MM-DD")` causes in negative UTC offset timezones
 - `stripHtml(html)` — Strips HTML tags (replacing with a space) and collapses whitespace, for plain-text previews of rich content (e.g. calendar event descriptions)
 - `poll(fn, ms)` — Calls `fn` every `ms` and returns the cleanup; widgets do `onMount(() => { loadPromise = load(); return poll(load, ms); })`. `SECOND` / `MINUTE` constants for readable intervals
@@ -690,12 +692,16 @@ public interface ICalendarProvider
 | `GET`    | `/calendar/google/callback`                | Validate state, exchange code for tokens, redirect to frontend. If Google refuses (consent declined, or `invalid_client` for a wrong client secret), logs it and redirects to `/settings?section=connections&calendar_error=<code>`, which the Calendar card explains |
 | `GET`    | `/calendar/google/status`                  | `{ authenticated: bool }`                                                 |
 | `DELETE` | `/calendar/google/auth`                    | Clear the token and the cached items (disconnect)                        |
-| `GET`    | `/calendar/items`                          | Aggregated `CalendarItem[]` from all connected providers (each cached — see Caching) |
+| `GET`    | `/calendar/items`                          | Aggregated `CalendarItem[]` from all connected providers (each cached — see Caching), each with `days` — see Item days |
 | `POST`   | `/calendar/items/refresh`                  | Makes the next `/calendar/items` ask every provider again (Settings' Refresh button) |
 | `PATCH`  | `/calendar/google/tasks/{listId}/{taskId}` | Toggle Google Task completion, invalidate cache                          |
 | `GET`    | `/calendar/ics/feeds`                      | The subscribed calendars as `{ id, name, host }[]` — the link itself is never returned |
 | `POST`   | `/calendar/ics/feeds`                      | Body `{ name?, url }`. Reads the link once and subscribes (`201` with the feed); `400 { error }` with a reason Settings shows when the link isn't a public http(s) address, can't be read, or isn't a calendar. A blank `name` takes the calendar's own (`X-WR-CALNAME`) |
 | `DELETE` | `/calendar/ics/feeds/{id}`                 | Unsubscribe and drop the calendar's cached items (`404` if unknown)      |
+
+### Item days
+
+Each `CalendarItem` carries `start`/`end` as its provider wrote them and `days`: the household-local `"YYYY-MM-DD"` days it occurs on, which the endpoint adds after the providers answer (`CalendarDays.For`, so a provider never works them out itself). A Fri–Sun all-day trip lists all three days (an all-day `end` is exclusive, so the Monday it ends on isn't one), a timed event crossing midnight lists both, one that ends exactly at midnight stops at the day before, and a task lists its due day. The days are read in the household's time zone from `HomeLocationClient` (the home zone saved in Settings, else `TZ`), or in each time's own offset when none is set. `days` is cut to the window the endpoint serves (yesterday UTC through 60 days ahead), which also caps an absurdly long event. The frontend files an item under every day of `eventDays(item)` (`utils.ts`), falling back to its start day if `days` is missing.
 
 ### SQLite schema
 

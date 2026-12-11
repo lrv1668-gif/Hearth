@@ -40,6 +40,33 @@ export function eventDateKey(event: { start?: string | null; is_all_day: boolean
 }
 
 /**
+ * Every "YYYY-MM-DD" day an event occurs on, in the household's time zone — a Fri–Sun trip
+ * lists all three. The Calendar service works these out (`days`); an item without them
+ * (an older service) falls back to its start day.
+ */
+export function eventDays(event: { start?: string | null; is_all_day: boolean; days?: string[] | null }): string[] {
+    if (event.days) return event.days;
+    const key = eventDateKey(event);
+    return key ? [key] : [];
+}
+
+/** "HH:MM" (24-hour) of a timestamp in local time. */
+export function localClock(time: string | Date): string {
+    const d = typeof time === 'string' ? new Date(time) : time;
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * When a timed event starts, as "4PM" or "4:30PM" in local time, or null for all-day events
+ * and ones with no start. Every view of an event's time goes through this, so a calendar in
+ * another time zone reads the same everywhere.
+ */
+export function eventTime(event: { start?: string | null; is_all_day: boolean }): string | null {
+    if (event.is_all_day || !event.start) return null;
+    return formatTime(localClock(event.start));
+}
+
+/**
  * Converts a 24-hour "HH:MM" string to 12-hour local format, e.g. "4:00PM".
  * The minutes are cut off if they're 0, e.g. 13:00 become 1PM.
  * @param time The time in the HH:MM format, in 24-hour time.

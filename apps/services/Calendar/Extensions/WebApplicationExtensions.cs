@@ -91,12 +91,14 @@ public static class WebApplicationExtensions
         // so no outer try/catch is needed here.
         app.MapGet("/calendar/items", async (
             IEnumerable<ICalendarProvider> providers,
+            HomeLocationClient home,
+            TimeProvider clock,
             CancellationToken ct) =>
         {
             // Start at midnight UTC yesterday rather than "now", so events that already ended today
             // stay on the calendar; the extra day covers the viewer's local "today" beginning before
             // UTC midnight. 60 days ahead fills the month grid through next month.
-            var today = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+            var today = new DateTimeOffset(clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
             var from  = today.AddDays(-1);
             var to    = today.AddDays(60);
 
@@ -105,7 +107,18 @@ public static class WebApplicationExtensions
                 .Select(p => p.GetItemsAsync(from, to, ct));
 
             var all = await Task.WhenAll(fetches);
-            return Results.Ok(all.SelectMany(e => e).ToList());
+
+            // Each item says which household-local days it occurs on, so a multi-day event is
+            // filed under every one of them. Without a household zone, a time's own offset decides.
+            var zoneId = (await home.GetAsync(ct)).TimeZone;
+            TimeZoneInfo? zone = zoneId is { Length: > 0 } && TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var found) ? found : null;
+            var firstDay = HouseholdDay.Today(from, zone ?? TimeZoneInfo.Utc);
+            var lastDay  = HouseholdDay.Today(to, zone ?? TimeZoneInfo.Utc);
+
+            return Results.Ok(all
+                .SelectMany(e => e)
+                .Select(i => i with { Days = CalendarDays.For(i, zone, firstDay, lastDay) })
+                .ToList());
         });
 
         // POST /calendar/items/refresh — the next /calendar/items asks every provider again
