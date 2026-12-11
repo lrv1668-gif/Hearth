@@ -701,7 +701,7 @@ public interface ICalendarProvider
 
 ### SQLite schema
 
-`access_token`/`refresh_token` are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being written — the columns stay `TEXT` but hold protected payloads, not plaintext. A row that fails to decrypt is treated as absent, forcing re-auth.
+`access_token`/`refresh_token` are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being written — the columns stay `TEXT` but hold protected payloads, not plaintext. A row that fails to decrypt (say, a lost Data Protection key) is treated as absent — `/calendar/google/status` answers `authenticated: false` — forcing re-auth.
 
 ```sql
 -- One row per provider
