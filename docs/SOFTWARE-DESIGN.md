@@ -376,13 +376,13 @@ Recurring tasks use a **pre-generation** approach: when a task with a recurrence
 | `recurrence_end_date` | datetime                         | Optional last date for the series; no instances are generated beyond this date          |
 | `series_id`           | integer                          | Groups instances; equals the `id` of the first instance; `NULL` for non-recurring tasks |
 
-**Rolling horizon:** `GET /tasks` lazily extends any series whose last undone instance falls within 30 days, generating new rows up to `recurrence_end_date` (or 1 year if no end date is set). No background job is required.
+**Rolling horizon:** `GET /tasks` lazily extends any series that still has an undone instance and whose last row (done or not) falls within 30 days, generating new rows after that last row up to `recurrence_end_date` (or 1 year if no end date is set). Growing from the last row means a day before it — done, or deleted — is never generated again. No background job is required.
 
 **Marking done:** Marking an instance done simply sets `done = 1` on that row. Future instances already exist and remain unaffected.
 
 **Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it — both in one transaction (`IDatabase.InTransaction`).
 
-**Deleting one instance:** `DELETE /tasks/{id}` ("Just this") removes that row only. Because the horizon extension grows a series on from its last undone instance, deleting that instance would see its day regenerated; so, in the same transaction, the series' next free occurrence after it is added first, or — when `recurrence_end_date` leaves none — the series' end date moves to the day before it.
+**Deleting one instance:** `DELETE /tasks/{id}` ("Just this") removes that row only. Deleting an earlier row needs nothing more. Deleting the series' last row (done or not) would let the extension grow back over its day, so in the same transaction the series' next occurrence is added first, or — when it would fall after `recurrence_end_date` — the end date moves to the day before the deleted one, which no remaining row is after. An open-ended series' end date is never touched; deleting its only undone instance (when it is the last row) leaves the next occurrence in its place, so the series goes on.
 
 **Supported intervals:**
 

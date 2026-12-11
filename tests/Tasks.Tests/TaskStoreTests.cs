@@ -1,7 +1,9 @@
 using System.Linq;
+using Data.Abstractions;
 using Hearth.TestUtilities;
 using Microsoft.Extensions.Time.Testing;
 using Tasks;
+using Tasks.Records;
 
 namespace Tasks.Tests;
 
@@ -342,6 +344,120 @@ public sealed class TaskStoreTests : IDisposable
         Assert.DoesNotContain(tail.AddDays(-2), days);
         Assert.Contains(tail.AddDays(1), days);
         Assert.Equal(days.Count, days.Distinct().Count());
+    }
+
+    /// <summary>A daily series from today for ten days, every day done but <paramref name="undone"/> (days from today).</summary>
+    private TaskItem TenDaySeriesDoneExcept(params int[] undone)
+    {
+        var created = _store.Create("Course", Today, null, null, null, "day", 1, null, Today.AddDays(9));
+        _db.Db.NonQuery($"UPDATE lu_tasks SET done = 1 WHERE series_id = {created.Id}");
+        foreach (var day in undone)
+            _db.Db.NonQuery($"UPDATE lu_tasks SET done = 0 WHERE series_id = {created.Id} AND date(due_date) = date('{Today.AddDays(day):o}')");
+        return created;
+    }
+
+    private List<(DateTime Due, DateTime? End)> SeriesRows(long seriesId) =>
+        _db.Db.Query($"SELECT due_date, recurrence_end_date FROM lu_tasks WHERE series_id = {seriesId} ORDER BY due_date",
+            r => (r.GetDateTime(0), r.IsDBNull(1) ? (DateTime?)null : r.GetDateTime(1))).ToList();
+
+    [Fact]
+    public void Delete_LastUndoneInstanceWithDoneDaysAfter_KeepsTheEndDate()
+    {
+        // Undone on days 2 and 6, the rest (including days 7–9) done
+        var created = TenDaySeriesDoneExcept(2, 6);
+        var day6 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(6));
+
+        _store.Delete(day6.Id);
+        _store.List();
+
+        var rows = SeriesRows(created.Id);
+        Assert.Equal(9, rows.Count);
+        Assert.DoesNotContain(Today.AddDays(6), rows.Select(r => r.Due));
+        Assert.All(rows, r => Assert.Equal(Today.AddDays(9), r.End));
+    }
+
+    [Fact]
+    public void Delete_LastUndoneInstanceThenUntickALaterDayAndRestart_LosesNoRow()
+    {
+        var created = TenDaySeriesDoneExcept(2, 6);
+        var day6 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(6));
+
+        _store.Delete(day6.Id);
+        var day8 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(8));
+        _store.Update(day8.Id, done: false, day8.Title, day8.DueDate, null, null, null);
+        _store.Migrate();
+
+        Assert.Contains(Today.AddDays(8), SeriesRows(created.Id).Select(r => r.Due));
+    }
+
+    [Fact]
+    public void Delete_DoneInstanceMidSeries_KeepsTheEndDate()
+    {
+        // Only day 1 undone; day 4 is done history in the middle of the series
+        var created = TenDaySeriesDoneExcept(1);
+        var day4 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(4));
+
+        _store.Delete(day4.Id);
+        _store.List();
+
+        var rows = SeriesRows(created.Id);
+        Assert.Equal(9, rows.Count);
+        Assert.DoesNotContain(Today.AddDays(4), rows.Select(r => r.Due));
+        Assert.All(rows, r => Assert.Equal(Today.AddDays(9), r.End));
+    }
+
+    [Fact]
+    public void Delete_DoneLastInstanceOfSeriesWithEndDate_IsNotRegenerated()
+    {
+        var created = TenDaySeriesDoneExcept(1, 2, 3, 4, 5, 6, 7, 8);
+        var day9 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(9));
+
+        _store.Delete(day9.Id);
+        _store.List();
+
+        var rows = SeriesRows(created.Id);
+        Assert.Equal(9, rows.Count);
+        Assert.DoesNotContain(Today.AddDays(9), rows.Select(r => r.Due));
+    }
+
+    [Fact]
+    public void Delete_UndoneInstanceBeforeManyDoneDaysOfOpenSeries_LeavesTheSeriesOpen()
+    {
+        var created = _store.Create("Daily", Today, null, null, null, "day", 1, null, null);
+        // Every day from day 2 done, and more done days past the year the series was generated for
+        _db.Db.NonQuery($"UPDATE lu_tasks SET done = 1 WHERE series_id = {created.Id} AND date(due_date) >= date('{Today.AddDays(2):o}')");
+        _db.Db.NonQueryBatch($"""
+            INSERT INTO lu_tasks (title, done, due_date, recurrence_unit, recurrence_interval, series_id)
+            VALUES ('Daily', 1, $due, 'day', 1, {created.Id})
+            """, Enumerable.Range(366, 50).Select(d => (Action<System.Data.Common.DbCommand>)(cmd =>
+                cmd.AddParam("$due", Today.AddDays(d).ToString("o")))));
+        var day1 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(1));
+
+        _store.Delete(day1.Id);
+        _time.Advance(TimeSpan.FromDays(400));
+        _store.List();
+
+        var rows = SeriesRows(created.Id);
+        Assert.All(rows, r => Assert.Null(r.End));
+        Assert.DoesNotContain(Today.AddDays(-400 + 1), rows.Select(r => r.Due));
+        // Still growing past the done days
+        Assert.Contains(Today.AddDays(-400 + 416), rows.Select(r => r.Due));
+    }
+
+    [Fact]
+    public void Delete_OnlyUndoneInstanceOfOpenSeries_TheSeriesGoesOn()
+    {
+        var created = _store.Create("Daily", Today, null, null, null, "day", 1, null, null);
+        var tail = _store.List().Where(t => t.SeriesId == created.SeriesId).MaxBy(t => t.DueDate)!;
+        _db.Db.NonQuery($"UPDATE lu_tasks SET done = 1 WHERE series_id = {created.Id} AND id <> {tail.Id}");
+
+        _store.Delete(tail.Id);
+        _time.Advance(TimeSpan.FromDays(340));
+        _store.List();
+
+        var days = SeriesRows(created.Id).Select(r => r.Due).ToList();
+        Assert.DoesNotContain(tail.DueDate!.Value, days);
+        Assert.Contains(tail.DueDate!.Value.AddDays(2), days);
     }
 
     [Fact]

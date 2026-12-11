@@ -213,10 +213,10 @@ namespace Tasks
         }
 
         /// <summary>
-        /// The horizon extension grows a series on from its last undone instance, so deleting
-        /// that instance alone would see its day generated again. Before it goes, add the
-        /// series' next free occurrence after it, or — the end date leaving none — end the
-        /// series the day before it.
+        /// The horizon extension grows a series on from its last row, so deleting that row alone
+        /// would see its day generated again; deleting any earlier row never regrows. Before
+        /// the last row goes, add the series' next occurrence after it, or — past the end date —
+        /// end the series the day before it, which no other row falls after.
         /// </summary>
         private static void KeepDeletedDayFromRegrowing(IDatabase tx, long id)
         {
@@ -231,9 +231,8 @@ namespace Tasks
                             WHERE e.series_id = t.series_id)) AS anchor_day
                 FROM lu_tasks t
                 WHERE t.id = $id AND t.series_id IS NOT NULL AND t.due_date IS NOT NULL AND t.recurrence_unit IS NOT NULL
-                  -- Without it, the series' last undone instance would fall before its day
-                  AND EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.id <> t.id AND u.done = 0)
-                  AND NOT EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.id <> t.id AND u.done = 0
+                  -- The series' last row, done or not: no other row on or after its day
+                  AND NOT EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.id <> t.id
                                     AND date(u.due_date) >= date(t.due_date))
                 """,
                 r => new SeriesTail(
@@ -247,41 +246,32 @@ namespace Tasks
                 cmd => cmd.AddParam("$id", id));
             if (row is not { } s) return;
 
-            var current = s.DueDate.Date;
-            for (var i = 0; i < 400; i++)
+            var next = ComputeNextDue(s.DueDate.Date, s.Unit, s.Interval, s.Days, s.AnchorDay);
+            // A rule that doesn't move forward never regrows anything
+            if (next <= s.DueDate.Date) return;
+
+            if (s.EndDate is { } end && next > end.Date)
             {
-                var next = ComputeNextDue(current, s.Unit, s.Interval, s.Days, s.AnchorDay);
-                // A rule that doesn't move forward never regrows anything
-                if (next <= current) return;
-                if (s.EndDate is { } end && next > end.Date) break;
-                current = next;
-
-                var taken = tx.QueryOne(
-                    "SELECT 1 FROM lu_tasks WHERE series_id = $sid AND date(due_date) = date($due_date)",
-                    _ => true,
-                    cmd => { cmd.AddParam("$sid", s.SeriesId); cmd.AddParam("$due_date", next.ToString("o")); });
-                if (taken) continue;
-
-                tx.NonQuery("""
-                    INSERT INTO lu_tasks (title, due_date, due_time, description, assignee,
-                                          recurrence_unit, recurrence_interval, recurrence_days, series_id,
-                                          recurrence_end_date, is_countdown)
-                    SELECT title, $due_date, due_time, description, assignee,
-                           recurrence_unit, recurrence_interval, recurrence_days, series_id,
-                           recurrence_end_date, is_countdown
-                    FROM lu_tasks WHERE id = $id
-                    """, cmd =>
+                tx.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
                 {
-                    cmd.AddParam("$due_date", next.ToString("o"));
-                    cmd.AddParam("$id", id);
+                    cmd.AddParam("$sid", s.SeriesId);
+                    cmd.AddParam("$end", s.DueDate.Date.AddDays(-1).ToString("o"));
                 });
                 return;
             }
 
-            tx.NonQuery("UPDATE lu_tasks SET recurrence_end_date = $end WHERE series_id = $sid", cmd =>
+            tx.NonQuery("""
+                INSERT INTO lu_tasks (title, due_date, due_time, description, assignee,
+                                      recurrence_unit, recurrence_interval, recurrence_days, series_id,
+                                      recurrence_end_date, is_countdown)
+                SELECT title, $due_date, due_time, description, assignee,
+                       recurrence_unit, recurrence_interval, recurrence_days, series_id,
+                       recurrence_end_date, is_countdown
+                FROM lu_tasks WHERE id = $id
+                """, cmd =>
             {
-                cmd.AddParam("$sid", s.SeriesId);
-                cmd.AddParam("$end", s.DueDate.Date.AddDays(-1).ToString("o"));
+                cmd.AddParam("$due_date", next.ToString("o"));
+                cmd.AddParam("$id", id);
             });
         }
 
@@ -346,6 +336,8 @@ namespace Tasks
         private void ExtendNearingSeriesHorizonLocked()
         {
             var threshold = Today.AddDays(30).ToString("o");
+            // A series still in use (an undone row) grows on from its last row, done or not, so
+            // a day before that — done, or deleted with "Just this" — is never generated again.
             // With a single MAX() aggregate SQLite takes the bare columns (id, recurrence_*) from
             // the tail row, which becomes the template. The end date is read across the whole
             // series so one row missing it can't let the series run past its end.
@@ -361,7 +353,8 @@ namespace Tasks
                            (SELECT MAX(CAST(strftime('%d', e.due_date) AS INTEGER)) FROM lu_tasks e
                             WHERE e.series_id = t.series_id)) AS anchor_day
                 FROM lu_tasks t
-                WHERE t.series_id IS NOT NULL AND t.done = 0
+                WHERE t.series_id IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.done = 0)
                 GROUP BY t.series_id
                 HAVING MAX(t.due_date) < $threshold
                 """,
