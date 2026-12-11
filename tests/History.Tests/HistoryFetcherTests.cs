@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Hearth.TestUtilities;
 using History.Records;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace History.Tests;
 
@@ -19,7 +18,7 @@ public sealed class HistoryFetcherTests
         """;
 
     private static HistoryFetcher MakeFetcher(FakeHttpMessageHandler handler) =>
-        new(new HttpClient(handler), NullLogger<HistoryFetcher>.Instance);
+        new(new HttpClient(handler));
 
     [Fact]
     public async Task FetchAsync_ValidFeed_ReturnsEventsOldestFirst()
@@ -39,9 +38,10 @@ public sealed class HistoryFetcherTests
     [Theory]
     [InlineData("not-json", HttpStatusCode.OK)]
     [InlineData("", HttpStatusCode.ServiceUnavailable)]
-    public async Task FetchAsync_MalformedOrError_ReturnsNull(string body, HttpStatusCode status)
+    public async Task FetchAsync_MalformedOrError_Throws(string body, HttpStatusCode status)
     {
-        Assert.Null(await MakeFetcher(new FakeHttpMessageHandler(body, status)).FetchAsync(new DateOnly(2026, 1, 1)));
+        // Thrown for the endpoint to log once and answer 502 (or fail-safe to serve the last copy)
+        await Assert.ThrowsAnyAsync<Exception>(() => MakeFetcher(new FakeHttpMessageHandler(body, status)).FetchAsync(new DateOnly(2026, 1, 1)));
     }
 
     [Fact]

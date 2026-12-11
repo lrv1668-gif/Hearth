@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
         services.AddSqliteDatabase("trains", "trains.db");
         services.AddSqliteDistributedCache("trains");
         services.AddHearthCache();
-        services.AddHttpClient<TrainsFetcher>();
+        services.AddHttpClient<TrainsFetcher>(http => http.Timeout = TimeSpan.FromSeconds(10));
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddHearthWebDefaults();

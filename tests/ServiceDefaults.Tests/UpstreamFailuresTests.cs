@@ -42,6 +42,17 @@ public sealed class UpstreamFailuresTests : IAsyncDisposable
 
     private Task<HealthCheckResult> CheckAsync() => _failures.CheckHealthAsync(new HealthCheckContext());
 
+    // A success that should clear nothing gives no change to wait for: fail and recover a
+    // sentinel after it, so the earlier events have landed by the time the sentinel clears.
+    private async Task SettleAsync()
+    {
+        await Assert.ThrowsAnyAsync<Exception>(() => _cache.GetOrSetAsync<string>(
+            "sentinel:1", (_, _) => throw new HttpRequestException("down")).AsTask());
+        await Until(() => _failures.Failing().Contains("sentinel"));
+        await _cache.GetOrSetAsync<string>("sentinel:1", (_, _) => Task.FromResult("ok"));
+        await Until(() => !_failures.Failing().Contains("sentinel"));
+    }
+
     [Fact]
     public async Task Check_NothingFailed_Healthy()
     {
@@ -78,6 +89,40 @@ public sealed class UpstreamFailuresTests : IAsyncDisposable
         _time.Advance(UpstreamFailures.Window + TimeSpan.FromMinutes(1));
 
         Assert.Equal(HealthStatus.Healthy, (await CheckAsync()).Status);
+    }
+
+    [Theory]
+    // Trains' timetable rolls hourly, History's On this day daily
+    [InlineData("timetable:stop-1:2026102411", "timetable:stop-1:2026102412")]
+    [InlineData("onthisday:2026-10-24", "onthisday:2026-10-25")]
+    public async Task Check_RollingKeyFailedThenNextPeriodSucceeded_Healthy(string failed, string next)
+    {
+        await FailAsync(failed);
+        await _cache.GetOrSetAsync<string>(next, (_, _) => Task.FromResult("ok"));
+
+        await Until(() => _failures.Failing().Count == 0);
+        Assert.Equal(HealthStatus.Healthy, (await CheckAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Check_RollingKeyFailedThenAnotherStopSucceeded_StillDegraded()
+    {
+        await FailAsync("timetable:stop-1:2026102411");
+        await _cache.GetOrSetAsync<string>("timetable:stop-2:2026102412", (_, _) => Task.FromResult("ok"));
+        await _cache.GetOrSetAsync<string>("timetable:stop-1:2026102411x", (_, _) => Task.FromResult("ok"));
+        await SettleAsync();
+
+        Assert.Equal(HealthStatus.Degraded, (await CheckAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Check_OneFeedFailedAnotherSucceeded_StillDegraded()
+    {
+        await FailAsync("rss:https://a.example.com/feed");
+        await _cache.GetOrSetAsync<string>("rss:https://b.example.com/feed", (_, _) => Task.FromResult("ok"));
+        await SettleAsync();
+
+        Assert.Equal(HealthStatus.Degraded, (await CheckAsync()).Status);
     }
 
     [Fact]

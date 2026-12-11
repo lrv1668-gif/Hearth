@@ -39,7 +39,8 @@ public sealed class GoogleCalendarProvider(
     };
 
     public string ProviderKey   => Key;
-    public bool IsAuthenticated => store.HasToken(Key);
+    // A row that won't decrypt (a lost Data Protection key) reads as signed out, so Settings asks to reconnect
+    public bool IsAuthenticated => store.LoadToken(Key) is not null;
     public bool IsConnected     => IsAuthenticated;
 
     public string GetAuthUrl() => authService.GenerateAuthUrl();

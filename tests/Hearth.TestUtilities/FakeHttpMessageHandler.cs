@@ -8,6 +8,9 @@ public sealed class FakeHttpMessageHandler(string responseJson, HttpStatusCode s
     /// <summary>Every request URL in order, for asserting what was called.</summary>
     public List<Uri> RequestUris { get; } = [];
 
+    /// <summary>Each request's headers in order, copied as sent, for asserting how a key was passed.</summary>
+    public List<Dictionary<string, string>> RequestHeaders { get; } = [];
+
     /// <summary>The URL of the most recent request.</summary>
     public Uri? LastRequestUri => RequestUris.LastOrDefault();
 
@@ -30,6 +33,7 @@ public sealed class FakeHttpMessageHandler(string responseJson, HttpStatusCode s
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
         RequestUris.Add(request.RequestUri!);
+        RequestHeaders.Add(request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value)));
         var uri = request.RequestUri!;
         var (status, json) = ByPath.TryGetValue(uri.PathAndQuery, out var routed) || ByPath.TryGetValue(uri.AbsolutePath, out routed)
             ? routed

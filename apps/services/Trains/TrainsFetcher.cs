@@ -13,11 +13,16 @@ public sealed class TrainsFetcher(HttpClient http)
     public async Task<StopDepartures> FetchAsync(
         string apiKey, string stopKey, int? nextSeconds = null, int? limit = null, CancellationToken ct = default)
     {
-        var url = $"https://transit.land/api/v2/rest/stops/{Uri.EscapeDataString(stopKey)}/departures?apikey={apiKey}";
-        if (nextSeconds is { } next) url += string.Create(CultureInfo.InvariantCulture, $"&next={next}");
-        if (limit is { } max) url += string.Create(CultureInfo.InvariantCulture, $"&limit={max}");
+        var url = $"https://transit.land/api/v2/rest/stops/{Uri.EscapeDataString(stopKey)}/departures";
+        var query = new List<string>();
+        if (nextSeconds is { } next) query.Add(string.Create(CultureInfo.InvariantCulture, $"next={next}"));
+        if (limit is { } max) query.Add(string.Create(CultureInfo.InvariantCulture, $"limit={max}"));
+        if (query.Count > 0) url += "?" + string.Join('&', query);
 
-        using var response = await http.GetAsync(url, ct);
+        // The key goes in Transitland's apikey header, so it stays out of URLs that get logged
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("apikey", apiKey);
+        using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));

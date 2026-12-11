@@ -182,4 +182,17 @@ public sealed class TrainsFetcherTests
 
         await Assert.ThrowsAsync<HttpRequestException>(() => fetcher.FetchAsync("key", "stop-key"));
     }
+
+    [Fact]
+    public async Task FetchAsync_SendsKeyInApikeyHeader_NotTheUrl()
+    {
+        var handler = new FakeHttpMessageHandler("""{"stops": []}""");
+        var fetcher = new TrainsFetcher(new HttpClient(handler));
+
+        await fetcher.FetchAsync("secret-key", "stop-key");
+
+        Assert.Equal("secret-key", handler.RequestHeaders.Single()["apikey"]);
+        Assert.DoesNotContain("secret-key", handler.LastRequestUri!.AbsoluteUri);
+        Assert.Equal("", handler.LastRequestUri.Query);
+    }
 }

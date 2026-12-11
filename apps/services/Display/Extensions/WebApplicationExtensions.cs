@@ -353,18 +353,12 @@ public static class WebApplicationExtensions
         {
             var query = q?.Trim() ?? "";
             if (query.Length is < 2 or > 100) return Results.BadRequest(new { error = "q must be 2–100 characters" });
-            try
-            {
-                var places = await cache.GetOrSetAsync<List<Place>>(
+            var (places, error) = await Upstream.GetOr502Async(
+                () => cache.GetOrSetAsync<List<Place>>(
                     $"places:{query.ToLowerInvariant()}",
-                    (_, token) => geocoder.SearchAsync(query, token), PlacesCacheOptions, ct);
-                return Results.Ok(places);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                app.Logger.LogError(ex, "Place search failed");
-                return Results.Json(new { error = "place search failed" }, statusCode: 502);
-            }
+                    (_, token) => geocoder.SearchAsync(query, token), PlacesCacheOptions, ct).AsTask(),
+                app.Logger, "places from the geocoder", "place search failed", ct);
+            return error ?? Results.Ok(places);
         });
 
         // The frame dithered to the panel's six inks — the same pixels the panel gets.

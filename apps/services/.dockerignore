@@ -4,6 +4,7 @@ Dockerfile
 # Secrets come in via compose env_file — never bake them into image layers
 **/.env
 **/.env.*
+**/keys/
 # Local SQLite state from `dotnet run`
 **/*.db
 **/*.db-shm
