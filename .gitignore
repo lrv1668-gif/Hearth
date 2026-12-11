@@ -14,6 +14,10 @@ apps/services/**/*.db-shm
 apps/services/**/*.db-wal
 apps/services/**/*.lscache
 apps/services/**/.env
+apps/services/**/.env.*
+!apps/services/**/.env.example
+# Signing or data-protection keys a service writes beside its code
+apps/services/**/keys/
 
 # OS / editor
 .DS_Store
