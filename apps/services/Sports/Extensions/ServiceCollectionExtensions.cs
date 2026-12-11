@@ -12,7 +12,7 @@ public static class ServiceCollectionExtensions
         services.AddSqliteDistributedCache("sports");
         services.AddHearthCache();
         // ESPN gzips some responses (the scoreboard) whether or not they were asked for
-        services.AddHttpClient<EspnFetcher>()
+        services.AddHttpClient<EspnFetcher>(http => http.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
         services.AddSingleton<FollowedTeamStore>();
         services.AddSingleton<SportsService>();

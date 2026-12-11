@@ -16,3 +16,5 @@ var app = builder.Build();
 app.InitializeWebAppForTrains();
 
 app.Run();
+
+public partial class Program; // lets endpoint tests use WebApplicationFactory<Program>

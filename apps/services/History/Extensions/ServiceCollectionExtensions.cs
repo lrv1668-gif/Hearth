@@ -11,7 +11,11 @@ public static class ServiceCollectionExtensions
     public static void AddServicesForHistory(this IServiceCollection services)
     {
         services.AddHearthCache();
-        services.AddHttpClient<HistoryFetcher>(http => http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent));
+        services.AddHttpClient<HistoryFetcher>(http =>
+        {
+            http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+            http.Timeout = TimeSpan.FromSeconds(10);
+        });
         services.AddHearthHomeLocation();
         services.TryAddSingleton(TimeProvider.System);
 

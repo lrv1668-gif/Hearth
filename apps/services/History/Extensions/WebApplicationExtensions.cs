@@ -33,21 +33,14 @@ public static class WebApplicationExtensions
             var today = HouseholdDay.Today(now, zone);
             var date = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-            try
-            {
-                var events = await cache.GetOrSetAsync<IReadOnlyList<HistoryEvent>>(
+            var (events, error) = await Upstream.GetOr502Async(
+                () => cache.GetOrSetAsync<IReadOnlyList<HistoryEvent>>(
                     $"onthisday:{date}",
-                    async (_, token) => await fetcher.FetchAsync(today, token)
-                        ?? throw new InvalidOperationException("Wikipedia returned no events"),
+                    (_, token) => fetcher.FetchAsync(today, token),
                     CacheOptions.Duplicate(HouseholdDay.NextMidnight(now, zone) - now),
-                    ct);
-                return Results.Ok(new OnThisDay(date, events));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                app.Logger.LogError(ex, "No On this day events for {Date}", date);
-                return Results.Problem("No events available", statusCode: 503);
-            }
+                    ct).AsTask(),
+                app.Logger, $"On this day for {date} from Wikipedia", "history fetch failed", ct);
+            return error ?? Results.Ok(new OnThisDay(date, events!));
         });
     }
 }
