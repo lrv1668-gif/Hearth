@@ -1,6 +1,6 @@
 import { api, type UploadedPhoto } from '#lib/api.ts';
 import { checkPhotoFiles, summarizeUploadErrors } from '#lib/photos.ts';
-import { clearOverride } from './ModeStore.svelte.ts';
+import { clearOverride, modeStore } from './ModeStore.svelte.ts';
 
 /**
  * The photos uploaded to the Photos service — one shared list, so Settings → Photos'
@@ -59,7 +59,15 @@ export async function removePhoto(id: string): Promise<boolean> {
     }
     if (!ok) return false;
     photosStore.uploads = photosStore.uploads.filter((p) => p.id !== id);
-    await clearOverride(id);
+    // Only when this photo is what the frame is pinned to (or that isn't known yet). The
+    // photo is already gone, so a Display outage must not turn the delete into a failure.
+    if (!modeStore.current || modeStore.pinnedPhotoId === id) {
+        try {
+            await clearOverride(id);
+        } catch {
+            modeStore.error = true;
+        }
+    }
     return true;
 }
 
