@@ -118,6 +118,18 @@ public sealed class GoogleCalendarProviderTests : IDisposable
     }
 
     [Fact]
+    public void IsAuthenticated_TokenRowThatWontDecrypt_IsFalse()
+    {
+        // What a lost Data Protection key leaves behind: the row is there but unreadable
+        _db.Db.NonQuery("""
+            INSERT INTO calendar_tokens (provider, access_token, refresh_token, expires_at)
+            VALUES ('google', 'not-protected', 'not-protected', '2026-07-20T13:00:00.0000000+00:00')
+            """);
+
+        Assert.False(_provider.IsAuthenticated);
+    }
+
+    [Fact]
     public async Task Disconnect_ClearsTokenAndCachedItems()
     {
         _store.SaveToken("google", "access", "refresh", Now.AddHours(1));

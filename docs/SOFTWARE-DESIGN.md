@@ -291,7 +291,7 @@ Three shared projects live under `apps/services/` and are referenced by service 
 
 | Project             | Responsibility                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `Data.Abstractions` | `IDatabase` interface (`NonQuery`, `Query`, `QueryOne`, and `NonQueryBatch` — one statement run for many parameter sets in a single transaction) and `DbCommandExtensions`; depends only on `System.Data.Common` (BCL) — no SQLite or other NuGet packages |
+| `Data.Abstractions` | `IDatabase` interface (`NonQuery`, `Query`, `QueryOne`, `NonQueryBatch` — one statement run for many parameter sets in a single transaction — and `InTransaction(work)` — several statements on one connection that all land or none do; `work` uses the `IDatabase` it is handed, not the outer one) and `DbCommandExtensions`; depends only on `System.Data.Common` (BCL) — no SQLite or other NuGet packages |
 | `Data`              | `Database` — the concrete SQLite implementation of `IDatabase` — plus `AddSqliteDatabase(key, defaultDbFileName)`, an `IServiceCollection` extension that reads `DB_PATH` and registers the keyed singleton, and `SqliteDistributedCache` / `AddSqliteDistributedCache(key)` — an `IDistributedCache` over that same database, used as FusionCache's L2. The only project that references `Microsoft.Data.Sqlite`. |
 | `ServiceDefaults`   | ASP.NET Core + FusionCache (no SQLite) library referenced by **all 13** services, including the four with no SQLite database (Photos, Quote, History, Almanac). Provides `AddHearthWebDefaults()` (snake_case JSON; deliberately no CORS — every service is reached same-origin through Caddy or the Vite proxy, so a cross-origin policy would only let other sites read and change household data), the shared `HearthJson.SnakeCaseLower` options instance, `ConfigRequirement` (`RequireOrFail` / `WarnIfMissing`) for validating required env vars, `AddHearthDataProtection(appName)` for services that need to encrypt values at rest (keys persisted to `<DB_PATH dir>/keys`), `FeedUrlValidator` and `PinnedHttpHandler` for fetching a caller-supplied URL without reaching non-public addresses (Rss's feeds, Calendar's subscription links), `OAuthStateStore` for the CSRF `state` of OAuth sign-ins in flight (10-minute, single-use, expired entries swept on each new one — Spotify and Calendar), `AddHearthCache()` (FusionCache — see below), `AddHearthHomeLocation()` (the shared home location — see below), and the health checks behind Settings → Diagnostics (`MapHearthHealth` — see below). |
 
@@ -345,7 +345,7 @@ Every service answers `GET /<prefix>/health` (`app.MapHearthHealth(prefix)`) wit
 - `AddDatabase(key)` — `SELECT 1` against the keyed `IDatabase`; Unhealthy when it fails.
 - `AddRequiredConfig("VAR", …)` — Degraded, naming the unset env vars (never their values). Integrations are optional, so a household that never set up trains sees a warning, not a failure.
 - `AddHomeLocation()` — Degraded when neither Settings → Home nor the env vars give coordinates (Weather, Birds, Almanac).
-- `upstream` — added by `AddHearthCache()`: `UpstreamFailures` listens to FusionCache's factory error/success events and is Degraded while a key's refresh has failed and not succeeded since (within the last hour), naming the source by the key's prefix (`weather`, `birds`, …). Fail-safe hides these from the widgets, so this is where a dead API key or an outage shows.
+- `upstream` — added by `AddHearthCache()`: `UpstreamFailures` listens to FusionCache's factory error/success events and is Degraded while a key's refresh has failed and not succeeded since (within the last hour), naming the source by the key's prefix (`weather`, `birds`, …). A key ending in an hour or a day (`timetable:{stop}:{yyyyMMddHH}`, `onthisday:{yyyy-MM-dd}`) counts as the same fetch as the next period's, so its failure clears when that key succeeds. Fail-safe hides these from the widgets, so this is where a dead API key or an outage shows.
 - Display's `frame` check (`FrameHealthCheck`) — when the panel last rendered and the frame last checked in; Degraded while the last render failed.
 
 The frontend lists the services in `lib/constants/services.ts`, fetches each report through `api.health.service(id)` every 30 seconds, and turns it into a row with `summarizeHealth()` in `lib/diagnostics.ts`: Running, Not set up (only `config` is degraded — shown muted and left out of the "need attention" count, since integrations are optional), Needs attention, Not working, or Not responding. Calendar's health route needs its own Caddy and Vite proxy entry, because `/calendar` is a frontend page.
@@ -383,11 +383,13 @@ Recurring tasks use a **pre-generation** approach: when a task with a recurrence
 | `recurrence_end_date` | datetime                         | Optional last date for the series; no instances are generated beyond this date          |
 | `series_id`           | integer                          | Groups instances; equals the `id` of the first instance; `NULL` for non-recurring tasks |
 
-**Rolling horizon:** `GET /tasks` lazily extends any series whose last undone instance falls within 30 days, generating new rows up to `recurrence_end_date` (or 1 year if no end date is set). No background job is required.
+**Rolling horizon:** `GET /tasks` lazily extends any series that still has an undone instance and whose last row (done or not) falls within 30 days, generating new rows after that last row up to `recurrence_end_date` (or 1 year if no end date is set). Growing from the last row means a day before it — done, or deleted — is never generated again. No background job is required.
 
 **Marking done:** Marking an instance done simply sets `done = 1` on that row. Future instances already exist and remain unaffected.
 
-**Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it.
+**Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it — both in one transaction (`IDatabase.InTransaction`).
+
+**Deleting one instance:** `DELETE /tasks/{id}` ("Just this") removes that row only. Deleting an earlier row needs nothing more. Deleting the series' last row (done or not) would let the extension grow back over its day, so in the same transaction the series' next occurrence is added first, or — when it would fall after `recurrence_end_date` — the end date moves to the day before the deleted one, which no remaining row is after. An open-ended series' end date is never touched; deleting its only undone instance (when it is the last row) leaves the next occurrence in its place, so the series goes on. A series with nothing undone left stays dormant: deleting its done last row adds nothing.
 
 **Supported intervals:**
 
@@ -642,11 +644,11 @@ The `rss` service fetches articles from one or more user-configured RSS/Atom fee
 
 | Method | Path            | Description                                                                                |
 | ------ | ---------------- | ----------------------------------------------------------------------------------------------|
-| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]` sorted by publish date |
+| `GET`  | `/rss/articles` | Accepts one to 50 `url` query params and a `count` (default 10, 1–50); returns a `RssFeedGroup[]`, each feed's newest `count` articles first; `published_at` is ISO 8601 UTC (parsed from RFC 822 or ISO 8601) or null |
 
 Every supplied `url` is validated by `FeedUrlValidator` before any fetch (SSRF protection): only absolute `http`/`https` URLs are accepted, and the host — after DNS resolution when it is not an IP literal — must resolve exclusively to publicly routable addresses. Loopback, RFC 1918 private, link-local (including the `169.254.169.254` cloud metadata IP), CGNAT, multicast, and the IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`, IPv4-mapped) are rejected, as is an IPv6 address carrying a disallowed IPv4 one (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, IPv4-compatible `::a.b.c.d`). A response over 5 MB fails the fetch. Any invalid or disallowed URL causes the endpoint to return `400 Bad Request` with an `error` message.
 
-`GET /rss/headlines` takes the same `url` params (validated the same way) and a `count` (default 8, at most 20) and returns `Headline[]` (`title`, `feed_title`, `published_at` — ISO 8601 UTC or null) for the frame's Headlines. `Headlines.Pick` parses each feed's dates (RFC 822 or ISO 8601), sorts newest first and takes from each feed in turn, freshest feed first, so one busy feed can't fill the column. The pick is cached per clock hour (keyed by a hash of the URLs and count) until the top of the next hour, so the panel redraws for news at most hourly even as the feeds update underneath.
+`GET /rss/headlines` takes the same `url` params (validated the same way) and a `count` (default 8, at most 20) and returns `Headline[]` (`title`, `feed_title`, `published_at` — ISO 8601 UTC or null) for the frame's Headlines. `Headlines.Pick` parses each feed's dates (RFC 822, named zones such as `EST` included, or ISO 8601), sorts newest first and takes from each feed in turn, freshest feed first, so one busy feed can't fill the column. The pick is cached per clock hour (keyed by a hash of the URLs and count) until the top of the next hour, so the panel redraws for news at most hourly even as the feeds update underneath.
 
 Feeds are fetched in parallel (`RssFeeds`, 15 s timeout each). A feed is re-fetched once its 30-minute entry expires (or in the background when it's asked for in the entry's last 3 minutes), by one request at a time however many screens ask. When a refresh fails, fail-safe keeps serving the last good copy for up to a day and retries every 5 minutes; a feed that has never been fetched successfully is left out of the response.
 
@@ -706,7 +708,7 @@ public interface ICalendarProvider
 
 ### SQLite schema
 
-`access_token`/`refresh_token` are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being written — the columns stay `TEXT` but hold protected payloads, not plaintext. A row that fails to decrypt is treated as absent, forcing re-auth.
+`access_token`/`refresh_token` are encrypted at rest (via `ServiceDefaults.AddHearthDataProtection`) before being written — the columns stay `TEXT` but hold protected payloads, not plaintext. A row that fails to decrypt (say, a lost Data Protection key) is treated as absent — `/calendar/google/status` answers `authenticated: false` — forcing re-auth.
 
 ```sql
 -- One row per provider

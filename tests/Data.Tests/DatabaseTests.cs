@@ -109,6 +109,58 @@ public sealed class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public void InTransaction_WorkCompletes_CommitsEveryStatement()
+    {
+        _db.InTransaction(tx =>
+        {
+            tx.NonQuery("INSERT INTO widgets (id, name) VALUES (1, 'a')");
+            tx.NonQuery("UPDATE widgets SET name = 'b' WHERE id = 1");
+        });
+
+        Assert.Equal("b", _db.QueryOne("SELECT name FROM widgets WHERE id = 1", r => r.Field<string>("name")));
+    }
+
+    [Fact]
+    public void InTransaction_WorkThrows_RollsBackEarlierStatements()
+    {
+        Assert.Throws<InvalidOperationException>(() => _db.InTransaction(tx =>
+        {
+            tx.NonQuery("INSERT INTO widgets (id, name) VALUES (1, 'a')");
+            throw new InvalidOperationException("boom");
+        }));
+
+        Assert.Empty(_db.Query("SELECT id FROM widgets", r => r.GetInt64(0)));
+    }
+
+    [Fact]
+    public void InTransaction_QueriesSeeTheTransactionsOwnWrites()
+    {
+        string? seen = null;
+        _db.InTransaction(tx =>
+        {
+            tx.NonQuery("INSERT INTO widgets (id, name) VALUES (1, 'a')");
+            seen = tx.QueryOne("SELECT name FROM widgets WHERE id = 1", r => r.Field<string>("name"));
+            Assert.Single(tx.Query("SELECT id FROM widgets", r => r.GetInt64(0)));
+        });
+
+        Assert.Equal("a", seen);
+    }
+
+    [Fact]
+    public void InTransaction_BatchAndNestedTransactionThenThrow_RollsBackAll()
+    {
+        Assert.Throws<InvalidOperationException>(() => _db.InTransaction(tx =>
+        {
+            tx.NonQueryBatch("INSERT INTO widgets (id) VALUES ($id)",
+                new[] { 1, 2 }.Select(id => (Action<System.Data.Common.DbCommand>)(cmd => cmd.AddParam("$id", id))));
+            tx.InTransaction(inner => inner.NonQuery("INSERT INTO widgets (id) VALUES (3)"));
+            throw new InvalidOperationException("boom");
+        }));
+
+        Assert.Empty(_db.Query("SELECT id FROM widgets", r => r.GetInt64(0)));
+    }
+
+    [Fact]
     public void Query_ConnectionOpenedPerCall_SecondQueryAfterExternalWriteSeesNewData()
     {
         // Database opens a fresh connection per call rather than holding one open, so a
