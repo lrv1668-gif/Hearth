@@ -14,8 +14,13 @@ export const framePhotoStore = new FramePhotoStore();
  *  passes the one it holds; elsewhere (a browser, Settings' preview) it's asked for. */
 export async function loadFramePhoto(held: Photo | null = null) {
     const photo = held ?? (await api.display.photo('daily'));
-    framePhotoStore.error = photo === undefined;
-    framePhotoStore.photo = photo ?? null;
+    if (photo === undefined) {
+        // Only surface the error when there's nothing to show; a failed refresh keeps the last photo.
+        framePhotoStore.error = framePhotoStore.photo === null;
+        return;
+    }
+    framePhotoStore.error = false;
+    framePhotoStore.photo = photo;
     if (photo) await preload(photo.url);
 }
 

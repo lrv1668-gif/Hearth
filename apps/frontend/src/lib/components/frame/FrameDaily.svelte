@@ -149,6 +149,8 @@
                     <FrameBirds {now} lines={n} />
                 {:else if birdsStore.sightings.length > 0}
                     <BirdSightingsView sightings={birdsStore.sightings} {now} lines={n} />
+                {:else if birdsStore.error}
+                    <FrameEmpty text="Birds unavailable" small />
                 {:else}
                     <FrameEmpty text="No sightings reported nearby this week" small />
                 {/if}
