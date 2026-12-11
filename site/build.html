@@ -237,7 +237,7 @@ cd Hearth</code></pre>
                             </thead>
                             <tbody>
                                 <tr><td>Web dashboard, calendar, ambient slideshow, settings</td><td>Built</td></tr>
-                                <tr><td>Frame layouts — Ambient, Daily (five slot templates or free columns), Photo, Countdown, Night, Note and Guest, 14 palettes plus a Custom theme builder, B&amp;W, portrait, custom panel sizes</td><td>Built; viewable in any browser at <code>/frame</code></td></tr>
+                                <tr><td>Frame layouts — Ambient, Daily (five slot templates or free columns), Weather, Photo, Countdown, Night, Note and Guest, 14 palettes plus a Custom theme builder, B&amp;W, portrait, custom panel sizes</td><td>Built; viewable in any browser at <code>/frame</code></td></tr>
                                 <tr><td>Shared frame settings with a live preview</td><td>Built, in the Display service</td></tr>
                                 <tr><td>Frame client (<a href="https://github.com/lrv1668-gif/inky-pull">inkypull</a>)</td><td>Written and tested off-hardware</td></tr>
                                 <tr><td>Host-side capture and dithering to the six inks</td><td>Built; shown as a dithered preview in Settings</td></tr>
@@ -259,7 +259,7 @@ cd Hearth</code></pre>
                         <span class="kicker">Under the hood</span>
                         <h2>Small services, one quiet page.</h2>
                         <p>
-                            Tasks, weather, photos, the calendar: each is its own small ASP.NET Core service with its own SQLite file, so one failing service can't take the rest down. CI publishes amd64 and arm64 images, and a host can update itself on a timer.
+                            Tasks, weather, photos, the calendar: each is its own small ASP.NET Core service (the nine that store anything keep their own SQLite file), so one failing service can't take the rest down. CI publishes amd64 and arm64 images, and a host can update itself on a timer.
                         </p>
                         <p>
                             Read the
@@ -274,7 +274,7 @@ cd Hearth</code></pre>
                             <tbody>
                                 <tr><td>Frontend</td><td>SvelteKit 3, Svelte 5, Tailwind CSS 4</td></tr>
                                 <tr><td>Services</td><td>.NET 11, ASP.NET Core Minimal APIs</td></tr>
-                                <tr><td>Storage</td><td>SQLite, one file per service</td></tr>
+                                <tr><td>Storage</td><td>SQLite, one file per storing service</td></tr>
                                 <tr><td>Proxy</td><td>Caddy 2</td></tr>
                                 <tr><td>Deploy</td><td>Docker Compose, multi-arch images</td></tr>
                                 <tr><td>Frame client</td><td>Python on Pimoroni's <code>inky</code></td></tr>

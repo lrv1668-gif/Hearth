@@ -26,7 +26,7 @@ Browser
         └── /*         → Frontend   :3000
 ```
 
-Every service is an independently deployable **ASP.NET Core 10 Minimal API** process with its own SQLite database — except Almanac, Quote and History, which keep nothing on disk.
+Every service is an independently deployable **ASP.NET Core (.NET 11) Minimal API** process. Nine of them (Tasks, Calendar, Weather, Spotify, Rss, Birds, Trains, Sports, Display) keep their own SQLite database; Almanac, Quote, History and Photos keep nothing on disk.
 
 ## Frontend
 
@@ -37,7 +37,7 @@ Every service is an independently deployable **ASP.NET Core 10 Minimal API** pro
 - Tailwind v4 for utility-first styling with a muted, theme-switchable palette
 - [Lucide Svelte](https://lucide.dev/guide/packages/lucide-svelte) for icons (`@lucide/svelte`)
 - API calls are centralised in `apps/frontend/src/lib/api/` — one module per service, gathered into `api` by `lib/api.ts`; all paths are relative (e.g. `/tasks`)
-- In development, Vite proxies each API path (`/tasks`, `/weather`, `/spotify`, `/photos`, `/rss`, `/quote`, `/history`, `/calendar`, `/birds`, `/almanac`, `/trains`, `/sports`) to its service's `$<NAME>_URL` env var; in production, Caddy handles the same routing
+- In development, Vite proxies each API path (`/tasks`, `/weather`, `/spotify`, `/photos`, `/rss`, `/quote`, `/history`, `/calendar`, `/birds`, `/almanac`, `/trains`, `/sports`, `/display`, plus `/logs` for Dozzle) to its service's `$<NAME>_URL` env var; in production, Caddy handles the same routing
 
 ### Shared UI components
 
@@ -72,7 +72,7 @@ Outside `ui/`, `TaskCheckbox` is the done checkbox for tasks and calendar tasks 
 
 | Route       | Description                                                                               |
 | ----------- | ----------------------------------------------------------------------------------------- |
-| `/`         | Dashboard — configurable widget columns (tasks, weather, countdowns, moon phase, news, quote) |
+| `/`         | Dashboard — configurable widget columns (agenda, weather, countdowns, moon phase, news, quote, today's arc, birds, almanac, trains, sports, now playing) |
 | `/calendar` | Calendar view with month grid and per-day task overflow modal                             |
 | `/ambient`  | Fullscreen photo slideshow; click or any keypress returns to `/`                          |
 | `/settings` | Sections (`?section=`): theme and type pickers, kiosk mode, home location and time zone, photos (collection — a thumbnail strip on the card, a full-width grid that marks each photo's uses (Photo mode's picks, groups, the frame pin; `photoUsage` in `lib/photos.ts`) and filters to picked or not-picked ones, a Select mode that deletes several at once, and a full-size viewer with captions, "Show on frame" and delete-with-confirm — source and categories, the frame's photo interval and Photo mode album, the browser slideshow), widget layout and visibility, service health and a link to the logs (Diagnostics) — a sidebar on wide screens (hidden with ⌘B / Ctrl+B), a drill-in list on phones |
@@ -263,14 +263,14 @@ A fluid type scale is defined in `app.css` using `clamp()`, exposed as `type-dis
 
 ## Backend Services
 
-Each domain is a small, self-contained **ASP.NET Core 10 Minimal API** service backed by **SQLite** (except Almanac, which is stateless).
+Each domain is a small, self-contained **ASP.NET Core (.NET 11) Minimal API** service. The nine that store anything are backed by **SQLite**; Almanac, Quote, History and Photos are stateless (in-memory cache at most).
 
 | Service    | Port | Status      | Responsibility                                                       |
 | ---------- | ---- | ----------- | ---------------------------------------------------------------------|
 | `tasks`    | 8081 | Implemented | Task CRUD with due dates, recurrence, and countdown events           |
 | `weather`  | 8082 | Implemented | Polls Open-Meteo, caches current + forecast                          |
 | `spotify`  | 8083 | Implemented | Spotify OAuth + now-playing                                          |
-| `photos`   | 8084 | Implemented | Fetches Unsplash photos, caches batch for 24 hours                   |
+| `photos`   | 8084 | Implemented | Fetches Unsplash photos, caches batch for 24 hours (in memory)                 |
 | `rss`      | 8085 | Implemented | Fetches RSS/Atom feed articles, caches for 30 minutes; the frame's hourly Headlines |
 | `quote`    | 8086 | Implemented | Fetches daily quote from ZenQuotes, caches until next day            |
 | `history`  | 8095 | Implemented | Wikipedia's "On this day" events for the household's date, cached until local midnight |
@@ -306,10 +306,10 @@ JSON responses use `JsonNamingPolicy.SnakeCaseLower` (via `HearthJson.SnakeCaseL
 
 ### Upstream response caching (FusionCache)
 
-Services that proxy a third-party API with a simple "fetch, cache, serve" shape — Weather, Birds, Trains, Quote — cache through [FusionCache](https://github.com/ZiggyCreatures/FusionCache) (`IFusionCache.GetOrSetAsync`) instead of hand-written cache tables. `ServiceDefaults.AddHearthCache()` registers it with:
+Services that proxy a third-party API with a simple "fetch, cache, serve" shape — Weather, Birds, Trains, Quote, Rss, Sports, Spotify, Calendar, History, Photos, Display and Almanac — cache through [FusionCache](https://github.com/ZiggyCreatures/FusionCache) (`IFusionCache.GetOrSetAsync`) instead of hand-written cache tables. `ServiceDefaults.AddHearthCache()` registers it with:
 
 - **Fail-safe** on: when a refresh fails, the last good value keeps being served (up to the entry's `FailSafeMaxDuration`) instead of an error. Endpoints only return `502` when nothing was ever cached.
-- **SQLite L2** when the service registered one via `AddSqliteDistributedCache(key)` (a `distributed_cache` table in the service's own `DB_PATH` file), so cached values survive container restarts. Without one (Quote), the cache is memory-only. Expired rows are purged on a write at most every 10 minutes. `Database` opens every file in WAL mode, so reads don't wait on a write.
+- **SQLite L2** when the service registered one via `AddSqliteDistributedCache(key)` (a `distributed_cache` table in the service's own `DB_PATH` file), so cached values survive container restarts. Without one (Quote, History, Photos, Display, Almanac, Spotify), the cache is memory-only and doesn't survive a restart. Expired rows are purged on a write at most every 10 minutes. `Database` opens every file in WAL mode, so reads don't wait on a write.
 - `HearthJson.SnakeCaseLower` serialization for the L2 payloads.
 
 Each service sets its own `FusionCacheEntryOptions` (duration + fail-safe window) next to its endpoint, plus `FactorySoftTimeout = HearthCache.SoftTimeout` (1 s) and `EagerRefreshThreshold = HearthCache.EagerRefresh` (0.9). These go on every entry because FusionCache's default entry options don't apply to a call that passes its own. Together they mean an expired entry never holds a request up: a hit in the last 10% of the duration refreshes in the background, and a refresh slower than a second serves the stale value while it finishes in the background. Calendar keeps its own relational SQLite cache for Google's items (its subscribed calendars go through FusionCache).
@@ -507,7 +507,7 @@ The frame's Last Played card (`FrameLastPlayed.svelte`, frame-only) reads `/spot
 
 ## Photos Service
 
-The `photos` service fetches portrait or landscape photos from the [Unsplash API](https://unsplash.com/developers) and caches a batch of 20 in memory (FusionCache) for 24 hours. The frontend `/ambient` route rotates through these photos at a user-configured cadence.
+The `photos` service fetches portrait or landscape photos from the [Unsplash API](https://unsplash.com/developers) and caches a batch of 20 in memory (FusionCache) for 24 hours — memory-only, so a restart refetches. The frontend `/ambient` route rotates through these photos at a user-configured cadence.
 
 ### Endpoints
 
@@ -544,7 +544,7 @@ Query param `query` (default: `nature`) is forwarded to the Unsplash random phot
 | Field      | Value                                                             |
 | ----------- | ------------------------------------------------------------------|
 | Batch size | 20 photos per fetch                                               |
-| TTL        | 24 hours                                                          |
+| TTL        | 24 hours (memory-only: lost on restart)                           |
 | Cache key  | Seasonal query and orientation (`unsplash:<query>:<orientation>`) — changing categories or the season fetches a new batch |
 | Season     | The query is expanded for the season; the hemisphere comes from the shared home location's latitude (northern when unset) |
 | Fallback   | Fail-safe serves the last batch for up to 7 days while Unsplash is down (retrying at most every 5 minutes); `404` when nothing was ever cached |
@@ -1018,11 +1018,13 @@ Each team's games come from three ESPN calls, merged by event id with the latest
 /calendar/google/*  →  calendar:8087
 /calendar/items*    →  calendar:8087
 /calendar/ics*      →  calendar:8087
+/calendar/health    →  calendar:8087
 /birds/*            →  birds:8088
 /almanac/*          →  almanac:8089
 /display/*          →  display:8090
 /trains/*           →  trains:8091
 /sports/*           →  sports:8094
+/logs/*             →  dozzle:8080 (opt-in, `logs` profile)
 /                   →  frontend:3000
 ```
 
