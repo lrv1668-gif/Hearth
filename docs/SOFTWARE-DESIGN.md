@@ -380,7 +380,9 @@ Recurring tasks use a **pre-generation** approach: when a task with a recurrence
 
 **Marking done:** Marking an instance done simply sets `done = 1` on that row. Future instances already exist and remain unaffected.
 
-**Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it.
+**Deleting a series:** `DELETE /tasks/{id}?series=true` ("All future") deletes the given task and every row of its `series_id` due on or after it, keeping earlier instances as history, then sets the series' `recurrence_end_date` to the day before so the horizon extension doesn't regrow it — both in one transaction (`IDatabase.InTransaction`).
+
+**Deleting one instance:** `DELETE /tasks/{id}` ("Just this") removes that row only. Because the horizon extension grows a series on from its last undone instance, deleting that instance would see its day regenerated; so, in the same transaction, the series' next free occurrence after it is added first, or — when `recurrence_end_date` leaves none — the series' end date moves to the day before it.
 
 **Supported intervals:**
 

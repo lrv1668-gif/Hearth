@@ -292,6 +292,75 @@ public sealed class TaskStoreTests : IDisposable
     }
 
     [Fact]
+    public void Delete_LastInstanceOfSeriesWithEndDate_IsNotRegenerated()
+    {
+        var start = Today;
+        var end = start.AddDays(10);
+        var created = _store.Create("Course", start, null, null, null, "day", 1, null, end);
+        var last = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == end);
+
+        _store.Delete(last.Id);
+
+        // The tail is inside the 30-day extension window, so this List() extends the series
+        var days = _store.List().Where(t => t.SeriesId == created.SeriesId).Select(t => t.DueDate).ToList();
+        Assert.Equal(10, days.Count);
+        Assert.DoesNotContain(end, days);
+    }
+
+    [Fact]
+    public void Delete_LastInstanceOfOpenSeries_IsNotRegeneratedAndTheSeriesGoesOn()
+    {
+        var start = Today;
+        var created = _store.Create("Daily", start, null, null, null, "day", 1, null, null);
+        var last = _store.List().Where(t => t.SeriesId == created.SeriesId).MaxBy(t => t.DueDate)!;
+
+        _store.Delete(last.Id);
+        // Close enough to the old tail that List() extends the series past it
+        _time.Advance(TimeSpan.FromDays(340));
+
+        var days = _store.List().Where(t => t.SeriesId == created.SeriesId).Select(t => t.DueDate).ToList();
+        Assert.DoesNotContain(last.DueDate, days);
+        Assert.Contains(last.DueDate!.Value.AddDays(1), days);
+        Assert.Contains(last.DueDate!.Value.AddDays(30), days);
+        Assert.Equal(days.Count, days.Distinct().Count());
+    }
+
+    [Fact]
+    public void Delete_LastUndoneInstanceBeforeDoneDays_IsNotRegenerated()
+    {
+        var start = Today;
+        var created = _store.Create("Daily", start, null, null, null, "day", 1, null, null);
+        var tail = _store.List().Where(t => t.SeriesId == created.SeriesId).Max(t => t.DueDate)!.Value;
+        // The last two days ticked off ahead: the undone tail is the day before them
+        _db.Db.NonQuery($"UPDATE lu_tasks SET done = 1 WHERE series_id = {created.Id} AND date(due_date) > date('{tail.AddDays(-2):o}')");
+        var undoneTail = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == tail.AddDays(-2));
+
+        _store.Delete(undoneTail.Id);
+        _time.Advance(TimeSpan.FromDays(340));
+
+        var days = _store.List().Where(t => t.SeriesId == created.SeriesId).Select(t => t.DueDate).ToList();
+        Assert.DoesNotContain(tail.AddDays(-2), days);
+        Assert.Contains(tail.AddDays(1), days);
+        Assert.Equal(days.Count, days.Distinct().Count());
+    }
+
+    [Fact]
+    public void Delete_MidSeriesInstance_LeavesTheTailAndEndDateAlone()
+    {
+        var start = Today;
+        var end = start.AddDays(10);
+        var created = _store.Create("Course", start, null, null, null, "day", 1, null, end);
+        var third = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == start.AddDays(2));
+
+        _store.Delete(third.Id);
+
+        var instances = _store.List().Where(t => t.SeriesId == created.SeriesId).ToList();
+        Assert.Equal(10, instances.Count);
+        Assert.DoesNotContain(start.AddDays(2), instances.Select(t => t.DueDate));
+        Assert.All(instances, t => Assert.Equal(end, t.RecurrenceEndDate));
+    }
+
+    [Fact]
     public void Delete_WithSeriesWhenEndingTheSeriesFails_KeepsTheInstances()
     {
         var start = Today;
