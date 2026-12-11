@@ -354,9 +354,9 @@ namespace Tasks
                             WHERE e.series_id = t.series_id)) AS anchor_day
                 FROM lu_tasks t
                 WHERE t.series_id IS NOT NULL
-                  AND EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.done = 0)
                 GROUP BY t.series_id
                 HAVING MAX(t.due_date) < $threshold
+                   AND EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.done = 0)
                 """,
                 r => (
                     SeriesId: r.GetInt64(0),
