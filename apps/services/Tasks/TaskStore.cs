@@ -234,6 +234,8 @@ namespace Tasks
                   -- The series' last row, done or not: no other row on or after its day
                   AND NOT EXISTS (SELECT 1 FROM lu_tasks u WHERE u.series_id = t.series_id AND u.id <> t.id
                                     AND date(u.due_date) >= date(t.due_date))
+                  -- A series with nothing undone left stays dormant, as the horizon extension leaves it
+                  AND (t.done = 0 OR EXISTS (SELECT 1 FROM lu_tasks d WHERE d.series_id = t.series_id AND d.done = 0))
                 """,
                 r => new SeriesTail(
                     r.Field<long>("series_id"),

@@ -421,6 +421,23 @@ public sealed class TaskStoreTests : IDisposable
     }
 
     [Fact]
+    public void Delete_DoneLastInstanceOfFullyDoneOpenSeries_DoesNotReviveIt()
+    {
+        var created = _store.Create("Daily", Today, null, null, null, "day", 1, null, null);
+        _db.Db.NonQuery($"UPDATE lu_tasks SET done = 1 WHERE series_id = {created.Id}");
+        var lastId = _db.Db.Query($"SELECT id FROM lu_tasks WHERE series_id = {created.Id} ORDER BY due_date DESC LIMIT 1",
+            r => r.GetInt64(0)).Single();
+
+        _store.Delete(lastId);
+        _time.Advance(TimeSpan.FromDays(340));
+        _store.List();
+
+        var undone = _db.Db.Query($"SELECT COUNT(*) FROM lu_tasks WHERE series_id = {created.Id} AND done = 0",
+            r => r.GetInt64(0)).Single();
+        Assert.Equal(0, undone);
+    }
+
+    [Fact]
     public void Delete_UndoneInstanceBeforeManyDoneDaysOfOpenSeries_LeavesTheSeriesOpen()
     {
         var created = _store.Create("Daily", Today, null, null, null, "day", 1, null, null);
