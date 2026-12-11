@@ -14,14 +14,19 @@
     // The service says how soon to ask again: every 30 seconds while a followed game is live
     onMount(() => {
         let timer: ReturnType<typeof setTimeout>;
+        let stopped = false;
         const schedule = () => {
+            if (stopped) return;
             timer = setTimeout(async () => {
                 await loadSports();
                 schedule();
             }, sportsStore.nextPollSeconds * SECOND);
         };
         loadPromise = loadSports().then(schedule);
-        return () => clearTimeout(timer);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
     });
 </script>
 

@@ -102,7 +102,11 @@
         }
     }
 
+    // Set on exit: a load or advance still in flight must not re-arm the slideshow
+    let stopped = false;
+
     function scheduleNext() {
+        if (stopped) return;
         timer = setTimeout(async () => {
             await advance();
             scheduleNext();
@@ -127,8 +131,10 @@
 
     onMount(async () => {
         await loadFrameSettings();
+        if (stopped) return;
         if (frameSettings.photoSource === 'local' || frameSettings.photoSource === 'both') {
             const uploads = (await api.photos.list()) ?? [];
+            if (stopped) return;
             if (uploads.length === 0 && frameSettings.photoSource === 'local') {
                 goto(settingsHref('photos'));
                 return;
@@ -138,12 +144,14 @@
         }
 
         await advance(framePhoto);
+        if (stopped) return;
         loading = false;
         wake(); // start the hint's idle timer once there's a photo to look at
         scheduleNext();
     });
 
     onDestroy(() => {
+        stopped = true;
         clearTimeout(timer);
         clearTimeout(chromeTimer);
     });
