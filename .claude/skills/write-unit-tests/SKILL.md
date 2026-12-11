@@ -18,7 +18,7 @@ Creates (or extends) an xUnit test project for one Hearth backend service. (Fron
 Shared helpers already exist in `tests/Hearth.TestUtilities/` — reference that project, never copy the helpers:
 
 - `FakeHttpMessageHandler(string responseJson, HttpStatusCode status = OK)` — canned HTTP responses. `ResponseJson`/`Status` can be changed mid-test (upstream changes or fails), `ByPath[path] = (status, json)` answers a service that calls several endpoints (a path-and-query key such as `"/schedule?seasontype=2"` wins over the bare path), and `RequestUris`/`RequestCount`/`LastRequestUri` let you assert what was called and what a cache saved
-- `ThrowingHttpMessageHandler` — a network-level failure (throws `HttpRequestException`) rather than an error status; `RequestCount` says how often it was tried
+- `ThrowingHttpMessageHandler` — a network-level failure (throws `HttpRequestException`) rather than an error status, or with `Timeout = true` an `HttpClient` timeout (a `TaskCanceledException` with the caller's token not cancelled); `Paths = { "/path" }` plus `InnerHandler = new FakeHttpMessageHandler(...)` fails only those paths and answers the rest; `RequestCount` says how often it was tried
 - `TempDatabase` — a real `Database` on a throwaway SQLite file (`Db`, and `Path` to open a second `Database` on it), deleted on `Dispose()`
 - `TempDirectory` — a throwaway folder (`Path`) for services that keep files under `DATA_PATH`, deleted on `Dispose()`
 - `FeedServer(feed)` — a real loopback HTTP server (`Port`) answering every request with `feed` (RSS, ICS, …), or a 500 while `Failing` is set; `Requests` counts hits. For fetchers that take a URL rather than an `HttpClient` handler

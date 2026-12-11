@@ -57,7 +57,7 @@ public sealed class UnsplashPhotoSource(
                 ct);
             return Pick(photos, ctx.Exclude ?? [], Random.Shared);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Failed to fetch photos from Unsplash");
             return null;

@@ -19,15 +19,9 @@ public static class WebApplicationExtensions
         app.MapGet("/sports/leagues/{league}/teams", async (string league, SportsService sports, CancellationToken ct) =>
         {
             if (Leagues.Find(league) is not { } found) return Results.NotFound();
-            try
-            {
-                return Results.Ok(await sports.TeamsAsync(found, ct));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                app.Logger.LogError(ex, "Failed to fetch {League} teams from ESPN", found.Name);
-                return Results.Json(new { error = "teams fetch failed" }, statusCode: 502);
-            }
+            var (teams, error) = await Upstream.GetOr502Async(
+                () => sports.TeamsAsync(found, ct), app.Logger, $"{found.Name} teams from ESPN", "teams fetch failed", ct);
+            return error ?? Results.Ok(teams);
         });
 
         app.MapGet("/sports/followed", (FollowedTeamStore store) => store.List());
@@ -36,17 +30,10 @@ public static class WebApplicationExtensions
         app.MapPost("/sports/followed", async (FollowRequest req, FollowedTeamStore store, SportsService sports, CancellationToken ct) =>
         {
             if (Leagues.Find(req.League) is not { } league) return Results.BadRequest(new { error = "unknown league" });
-            List<Team> teams;
-            try
-            {
-                teams = await sports.TeamsAsync(league, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                app.Logger.LogError(ex, "Failed to fetch {League} teams from ESPN", league.Name);
-                return Results.Json(new { error = "teams fetch failed" }, statusCode: 502);
-            }
-            if (teams.FirstOrDefault(t => t.Id == req.TeamId) is not { } team) return Results.NotFound();
+            var (teams, error) = await Upstream.GetOr502Async(
+                () => sports.TeamsAsync(league, ct), app.Logger, $"{league.Name} teams from ESPN", "teams fetch failed", ct);
+            if (error is not null) return error;
+            if (teams!.FirstOrDefault(t => t.Id == req.TeamId) is not { } team) return Results.NotFound();
 
             store.Follow(team);
             return Results.Ok(store.List());

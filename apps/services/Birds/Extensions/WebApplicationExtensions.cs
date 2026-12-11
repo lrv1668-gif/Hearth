@@ -51,20 +51,14 @@ public static class WebApplicationExtensions
             // RequireOrFail above guarantees this is present.
             var apiKey = config["EBIRD_API_KEY"]!;
 
-            try
-            {
-                var radiusKm = config.GetValue("BIRDS_RADIUS_KM", 15);
+            var radiusKm = config.GetValue("BIRDS_RADIUS_KM", 15);
 
-                // Fail-safe serves the last good sightings when eBird is down; this only throws when nothing was ever cached.
-                var sightings = await cache.GetOrSetAsync<List<BirdSighting>>(
-                    CacheKey(lat, lon, radiusKm), (_, token) => fetcher.FetchAsync(apiKey, lat, lon, radiusKm, token), CacheOptions, ct);
-                return Results.Ok(sightings);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                app.Logger.LogError(ex, "Failed to fetch bird sightings from eBird");
-                return Results.Json(new { error = "birds fetch failed" }, statusCode: 502);
-            }
+            // Fail-safe serves the last good sightings when eBird is down; this only fails when nothing was ever cached.
+            var (sightings, error) = await Upstream.GetOr502Async(
+                () => cache.GetOrSetAsync<List<BirdSighting>>(
+                    CacheKey(lat, lon, radiusKm), (_, token) => fetcher.FetchAsync(apiKey, lat, lon, radiusKm, token), CacheOptions, ct).AsTask(),
+                app.Logger, "bird sightings from eBird", "birds fetch failed", ct);
+            return error ?? Results.Ok(sightings);
         });
     }
 }

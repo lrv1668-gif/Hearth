@@ -1,6 +1,5 @@
 using System.Net;
 using Hearth.TestUtilities;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Quote.Tests;
 
@@ -10,7 +9,7 @@ public sealed class QuoteFetcherTests
     {
         var handler = new FakeHttpMessageHandler(json, status);
         var http = new HttpClient(handler);
-        return new QuoteFetcher(http, NullLogger<QuoteFetcher>.Instance);
+        return new QuoteFetcher(http);
     }
 
     [Fact]
@@ -23,13 +22,19 @@ public sealed class QuoteFetcherTests
         Assert.Equal("Horace", result.A);
     }
 
+    [Fact]
+    public async Task FetchAsync_NoQuotes_ReturnsNull()
+    {
+        Assert.Null(await MakeFetcher("[]").FetchAsync());
+    }
+
+    // Thrown for the endpoint to log once and answer 502 (or fail-safe to serve the last copy)
     [Theory]
-    [InlineData("[]", HttpStatusCode.OK)]
     [InlineData("not-json", HttpStatusCode.OK)]
     [InlineData("", HttpStatusCode.ServiceUnavailable)]
-    public async Task FetchAsync_EmptyMalformedOrError_ReturnsNull(string json, HttpStatusCode status)
+    public async Task FetchAsync_MalformedOrError_Throws(string json, HttpStatusCode status)
     {
-        Assert.Null(await MakeFetcher(json, status).FetchAsync());
+        await Assert.ThrowsAnyAsync<Exception>(() => MakeFetcher(json, status).FetchAsync());
     }
 
     [Fact]
@@ -43,13 +48,10 @@ public sealed class QuoteFetcherTests
     }
 
     [Fact]
-    public async Task FetchAsync_NetworkFailure_ReturnsNull()
+    public async Task FetchAsync_NetworkFailure_Throws()
     {
-        var http = new HttpClient(new ThrowingHttpMessageHandler());
-        var fetcher = new QuoteFetcher(http, NullLogger<QuoteFetcher>.Instance);
+        var fetcher = new QuoteFetcher(new HttpClient(new ThrowingHttpMessageHandler()));
 
-        var result = await fetcher.FetchAsync();
-
-        Assert.Null(result);
+        await Assert.ThrowsAsync<HttpRequestException>(() => fetcher.FetchAsync());
     }
 }

@@ -118,6 +118,25 @@ public sealed class SportsServiceTests
     }
 
     [Fact]
+    public async Task BoardAsync_ScoreboardTimesOut_KeepsTheSchedulesGames()
+    {
+        var espn = new FakeHttpMessageHandler("{}");
+        espn.ByPath["/apis/site/v2/sports/soccer/usa.nwsl/teams/21422/schedule"] =
+            (HttpStatusCode.OK, EspnJson.Events(EspnJson.ScheduleEvent()));
+        var scoreboard = new ThrowingHttpMessageHandler
+        {
+            Timeout = true, Paths = { "/apis/site/v2/sports/soccer/usa.nwsl/scoreboard" }, InnerHandler = espn,
+        };
+        var service = new SportsService(
+            new EspnFetcher(new HttpClient(scoreboard)), new FusionCache(new FusionCacheOptions()), NullLogger<SportsService>.Instance);
+
+        var board = await service.BoardAsync([AngelCity]);
+
+        Assert.Equal(1, scoreboard.RequestCount);
+        Assert.Equal("2", Assert.Single(board.Teams).Last?.Id);
+    }
+
+    [Fact]
     public async Task BoardAsync_EspnDown_ReturnsTeamWithNoGames()
     {
         var handler = new FakeHttpMessageHandler("", HttpStatusCode.ServiceUnavailable);
