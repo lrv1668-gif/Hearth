@@ -1,5 +1,6 @@
 using System.Linq;
 using Hearth.TestUtilities;
+using Microsoft.Extensions.Time.Testing;
 using Tasks;
 
 namespace Tasks.Tests;
@@ -7,11 +8,14 @@ namespace Tasks.Tests;
 public sealed class TaskStoreTests : IDisposable
 {
     private readonly TempDatabase _db = new();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 14, 9, 0, 0, TimeSpan.Zero));
     private readonly TaskStore _store;
+
+    private DateTime Today => _time.GetUtcNow().UtcDateTime.Date;
 
     public TaskStoreTests()
     {
-        _store = new TaskStore(_db.Db);
+        _store = new TaskStore(_db.Db, _time);
         _store.Migrate();
     }
 
@@ -40,7 +44,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Update_MarksDone_KeepsFieldsSentBack()
     {
-        var due = DateTime.UtcNow.Date.AddDays(2);
+        var due = Today.AddDays(2);
         var created = _store.Create("Water plants", due, "09:00", "Ferns too", "Sam", null, null, null, null);
 
         var updated = _store.Update(created.Id, done: true, title: "Water plants", dueDate: due,
@@ -56,7 +60,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Update_NullFields_ClearsThem()
     {
-        var created = _store.Create("Water plants", DateTime.UtcNow.Date.AddDays(2), "09:00",
+        var created = _store.Create("Water plants", Today.AddDays(2), "09:00",
             "Ferns too", "Sam", null, null, null, null);
 
         var updated = _store.Update(created.Id, done: false, title: "Water plants", dueDate: null,
@@ -73,7 +77,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Create_RecurringCountdownWithEndDate_GeneratesTheSeriesKeepingBoth()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var end = start.AddDays(4);
 
         var created = _store.Create("Trip", start, null, null, null, "day", 1, null, end, isCountdown: true);
@@ -91,7 +95,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Create_MonthlyOnThe31st_KeepsToTheLastDayOfShorterMonths()
     {
-        var start = new DateTime(DateTime.UtcNow.Year + 1, 1, 31);
+        var start = new DateTime(Today.Year + 1, 1, 31);
 
         var created = _store.Create("Rent", start, null, null, null, "month", 1, null, start.AddMonths(4));
 
@@ -106,7 +110,7 @@ public sealed class TaskStoreTests : IDisposable
     public void List_MonthlySeriesNearingItsTail_ExtendsOnTheSeriesDayNotTheTailsClampedOne()
     {
         // The only undone instance left is February's, clamped from the 31st the series started on
-        var january = new DateTime(DateTime.UtcNow.Year, 1, 31);
+        var january = new DateTime(Today.Year, 1, 31);
         var february = january.AddMonths(1);
         var created = _store.Create("Rent", january, null, null, null, "month", 1, null, null);
         _db.Db.NonQuery($"DELETE FROM lu_tasks WHERE series_id = {created.Id} AND date(due_date) > date('{february:o}')");
@@ -123,7 +127,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Create_IntervalThatNeverAdvances_GeneratesNothing()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
 
         var created = _store.Create("Stuck", start, null, null, null, "day", 0, null, null);
 
@@ -133,7 +137,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void List_DoneTasks_DropsDatedOnesOlderThanAYearAndKeepsUndatedOnes()
     {
-        var today = DateTime.UtcNow.Date;
+        var today = Today;
         var recent = _store.Create("Recent", today.AddDays(-30), null, null, null, null, null, null, null);
         var old = _store.Create("Old", today.AddDays(-TaskStore.DoneHistoryDays - 30), null, null, null, null, null, null, null);
         var undated = _store.Create("Undated", null, null, null, null, null, null, null, null);
@@ -151,7 +155,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void List_SeriesWithEndDateNearingTail_DoesNotExtendPastEnd()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var end = start.AddDays(10);
         var created = _store.Create("Course", start, null, null, null, "day", 1, null, end);
 
@@ -166,7 +170,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void List_SeriesWithDoneTail_DoesNotRegenerateDoneDays()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var end = start.AddDays(10);
         var created = _store.Create("Course", start, null, null, null, "day", 1, null, end);
         // Ticking off the last few days leaves an earlier undone row as the tail
@@ -181,7 +185,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void List_CalledInParallel_GeneratesEachDayOnce()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var created = _store.Create("Water plants", start, null, null, null, "day", 1, null, start.AddDays(20));
         // Back to just the root, so every List() below finds the series nearing its tail
         _db.Db.NonQuery($"DELETE FROM lu_tasks WHERE series_id = {created.Id} AND id <> series_id");
@@ -196,7 +200,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Migrate_DuplicateInstances_KeepsTheDoneOneElseTheOldest()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var created = _store.Create("Course", start, null, null, null, "day", 1, null, start.AddDays(2));
         // What overlapping List() calls left behind: a second copy of day 1 and of day 2,
         // where day 2's original is undone and the copy is done
@@ -217,7 +221,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Migrate_LegacyInstancesMissingEndDate_BackfillsAndDropsOverrun()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var end = start.AddDays(2);
         var created = _store.Create("Course", start, null, null, null, "day", 1, null, end, isCountdown: true);
         // What the old generator left behind: instances without the end date or countdown
@@ -264,7 +268,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Delete_WithSeries_RemovesAllInstances()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         var created = _store.Create("Daily", start, null, null, null, "day", 1, null, start.AddDays(4));
 
         _store.Delete(created.Id, series: true);
@@ -275,7 +279,7 @@ public sealed class TaskStoreTests : IDisposable
     [Fact]
     public void Delete_WithSeriesFromMidSeries_KeepsEarlierInstancesAndStopsTheSeries()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = Today;
         // No end date, so before the fix the horizon extension would regrow a year of instances
         var created = _store.Create("Daily", start, null, null, null, "day", 1, null, null);
         var third = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == start.AddDays(2));
