@@ -8,6 +8,12 @@ export interface Photo {
     photographer_name: string | null;
     unsplash_link: string | null;
     source: string;
+    /** A museum work's credit (source "art"): its short title, artist, date, museum and page there. */
+    title?: string | null;
+    artist?: string | null;
+    date?: string | null;
+    museum?: string | null;
+    source_link?: string | null;
 }
 
 export interface UploadedPhoto {

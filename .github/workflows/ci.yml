@@ -52,6 +52,8 @@ jobs:
               - global.json
               # Display.Tests checks it against Display's limits
               - apps/frontend/src/lib/constants/frameLimits.ts
+              # Photos.Tests checks its art categories against Photos'
+              - apps/frontend/src/lib/constants/photos.ts
             frontend:
               - *workflow
               - apps/frontend/**

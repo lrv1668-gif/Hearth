@@ -2,4 +2,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\apps\services\Photos\Photos.csproj" />
   </ItemGroup>
+
+  <!-- The frontend's list of art categories, checked by ArtCategoriesTests -->
+  <ItemGroup>
+    <None Include="..\..\apps\frontend\src\lib\constants\photos.ts" Link="photos.ts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -29,7 +29,7 @@ One host runs everything behind Caddy. The Display service has the renderer scre
 flowchart LR
     browser["Phone / browser<br/>dashboard · settings"]
     frame["E-paper frame<br/>Pi Zero 2 W + Inky 13.3″<br/>runs inkypull"]
-    apis["Upstream APIs<br/>Open-Meteo · Unsplash · Google + Apple Calendar<br/>Spotify · eBird · Transitland · ESPN · ZenQuotes<br/>Wikipedia · RSS"]
+    apis["Upstream APIs<br/>Open-Meteo · Unsplash · museum open access · Google + Apple Calendar<br/>Spotify · eBird · Transitland · ESPN · ZenQuotes<br/>Wikipedia · RSS"]
 
     subgraph host["Host — Docker Compose"]
         caddy["Caddy<br/>one origin"]
@@ -103,7 +103,7 @@ Hearth is built on these open-source projects and data providers:
 - **Renderer:** [Playwright](https://playwright.dev) (Apache-2.0) with Chromium (BSD-3-Clause), [epdoptimize](https://github.com/paperlesspaper/epdoptimize) (Apache-2.0), [node-canvas](https://github.com/Automattic/node-canvas) (MIT)
 - **Infra:** [Caddy](https://caddyserver.com) (Apache-2.0), [Docker Compose](https://github.com/docker/compose) (Apache-2.0), [Dozzle](https://dozzle.dev) (MIT)
 - **Hardware:** Pimoroni [inky](https://github.com/pimoroni/inky) (MIT)
-- **Data:** weather from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), photos from [Unsplash](https://unsplash.com), quotes from [ZenQuotes](https://zenquotes.io), history from [Wikipedia](https://en.wikipedia.org)'s "On this day" (CC BY-SA), sightings from [eBird](https://ebird.org) (Cornell Lab of Ornithology), departures from [Transitland](https://www.transit.land), scores and fixtures from ESPN's public site API, plus [Google Calendar](https://developers.google.com/calendar) and [Spotify](https://developer.spotify.com)
+- **Data:** weather from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), photos from [Unsplash](https://unsplash.com), public-domain art from the [Art Institute of Chicago](https://www.artic.edu/open-access) and the [Cleveland Museum of Art](https://www.clevelandart.org/open-access) (CC0), quotes from [ZenQuotes](https://zenquotes.io), history from [Wikipedia](https://en.wikipedia.org)'s "On this day" (CC BY-SA), sightings from [eBird](https://ebird.org) (Cornell Lab of Ornithology), departures from [Transitland](https://www.transit.land), scores and fixtures from ESPN's public site API, plus [Google Calendar](https://developers.google.com/calendar) and [Spotify](https://developer.spotify.com)
 
 ## License
 

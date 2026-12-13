@@ -1,3 +1,4 @@
+using Photos.Art;
 using ServiceDefaults;
 namespace Photos.Extensions;
 
@@ -5,7 +6,7 @@ public record CaptionUpdate(string? Caption);
 
 public static class WebApplicationExtensions
 {
-    private static readonly string[] KnownSources = ["unsplash", "local"];
+    private static readonly string[] KnownSources = ["unsplash", ArtPhotoSource.SourceKey, "local"];
 
     public static void InitializeWebAppForPhotos(this WebApplication app)
     {
@@ -113,6 +114,22 @@ public static class WebApplicationExtensions
 
         app.MapDelete("/photos/groups/{id}", (string id, PhotoGroupStore groups) =>
             groups.Delete(id) ? Results.NoContent() : Results.NotFound());
+
+        // A museum work's image (ArtWork.Url), fetched from the museum on first ask and kept
+        app.MapGet("/photos/art/{filename}", async (string filename, ArtImageCache art, HttpContext ctx, CancellationToken ct) =>
+        {
+            if (!filename.EndsWith(".webp", StringComparison.Ordinal)) return Results.NotFound();
+            var id = filename[..^".webp".Length];
+            if (!art.IsValidId(id)) return Results.NotFound();
+
+            var path = await art.GetPathAsync(id, ct);
+            if (path is null) return Results.StatusCode(StatusCodes.Status502BadGateway);
+
+            // A work's image never changes, so browsers and the renderer may keep it a week
+            ctx.Response.Headers.CacheControl = "public, max-age=604800";
+            return Results.File(path, "image/webp", enableRangeProcessing: true,
+                entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{id}\""));
+        });
 
         app.MapGet("/photos/files/{filename}", (string filename, UploadStore uploads, HttpContext ctx) =>
         {

@@ -26,11 +26,35 @@ export function photoQuery(categories: readonly string[]): string {
     return categories.length > 0 ? categories.join(',') : 'nature';
 }
 
-/** Which source to draw the next photo from: "both" is an even split between the uploads and
- *  Unsplash, however many uploads there are — Unsplash when there are none. */
-export function resolveSource(source: PhotoSource, uploads: number, random = Math.random()): PhotoSource {
-    if (source !== 'both') return source;
-    return uploads > 0 && random < 0.5 ? 'local' : 'unsplash';
+/** The art query for the chosen categories — landscapes when none are chosen. */
+export function artQuery(categories: readonly string[]): string {
+    return categories.length > 0 ? categories.join(',') : 'landscapes';
+}
+
+/** Which source to draw the next photo from: an even split between the ticked sources, however
+ *  many uploads there are — leaving the uploads out when there are none, unless they're all that's
+ *  ticked (the Display service's FramePhotos.ResolveSource). */
+export function resolveSource(sources: readonly PhotoSource[], uploads: number, random = Math.random()): PhotoSource {
+    const from = uploads > 0 ? sources : sources.filter((s) => s !== 'local');
+    if (from.length === 0) return sources[0] ?? 'unsplash';
+    return from[Math.min(from.length - 1, Math.floor(random * from.length))];
+}
+
+/**
+ * The credit line for a photo: Unsplash's photographer (their API guidelines require it wherever
+ * the photo is shown, never truncated), a museum work's artist, title, date and museum, or your
+ * own upload's caption.
+ */
+export function photoCredit(photo: Photo | null, { short = false }: { short?: boolean } = {}): string | null {
+    if (!photo) return null;
+    if (photo.source === 'unsplash')
+        return photo.photographer_name ? `Photo: ${photo.photographer_name} / Unsplash` : null;
+    if (photo.source === 'art') {
+        // `short` (Ambient's plate, one line beside the date) leaves the museum to /ambient
+        const work = [photo.title, photo.date].filter(Boolean).join(', ');
+        return [photo.artist, work, short ? null : photo.museum].filter(Boolean).join(' · ') || null;
+    }
+    return photo.source === 'local' ? photo.description : null;
 }
 
 /** How Photo mode's picker treats a click: `one` picks just that photo, `several` adds or removes it. */
@@ -142,6 +166,11 @@ export function parsePhotoParam(value: string | null): Photo | null {
         photographer_name: str(o.photographer_name),
         unsplash_link: str(o.unsplash_link),
         source: str(o.source) ?? 'unsplash',
+        title: str(o.title),
+        artist: str(o.artist),
+        date: str(o.date),
+        museum: str(o.museum),
+        source_link: str(o.source_link),
     };
 }
 

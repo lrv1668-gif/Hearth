@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { photoCredit } from '#lib/photos.ts';
     import type { Photo } from '#lib/api.ts';
     import { weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
     import { PLATE_INSET, onBlockInk, pickBlockInk, plateRect, type Pixels } from '#lib/frame/ink.ts';
@@ -28,14 +29,12 @@
     const tomorrow = $derived(todayIndex < 0 ? null : (weatherStore.forecast[todayIndex + 1] ?? null));
     const month = $derived(now.toLocaleDateString('en-US', { month: 'short' }));
     // What the meta line credits after the stamp: Unsplash's photographer (their API guidelines
-    // require it wherever the photo is shown, never truncated) or your own upload's caption.
-    const credit = $derived(
-        photo?.source === 'unsplash' && photo.photographer_name
-            ? `Photo: ${photo.photographer_name} / Unsplash`
-            : photo?.source === 'local'
-              ? photo.description
-              : null
-    );
+    // require it wherever the photo is shown, never truncated), a museum work's artist, title and
+    // date, or your own upload's caption.
+    const credit = $derived(photoCredit(photo, { short: true }));
+    // A museum work's credit (public domain, so it may be cut) can outrun the panel, above all in
+    // portrait: the meta line is capped and ends in an ellipsis rather than widening the plate.
+    const capped = $derived(photo?.source === 'art');
 
     // Theme tokens that are a pure ink the date block may switch to.
     const INK_TOKENS = ['--block', '--accent', '--text-1', '--text-2', '--done', '--border'];
@@ -151,7 +150,8 @@ poster (FrameDatePoster) instead of the plate.
             {now.getDate()}
         </p>
         <p
-            class="trim type-caption col-start-2 row-start-1 self-baseline-last px-6 pt-6 leading-none whitespace-nowrap text-(--text-2)"
+            class="trim type-caption col-start-2 row-start-1 self-baseline-last px-6 pt-6 leading-none whitespace-nowrap text-(--text-2)
+                {capped ? 'max-w-[60vw] overflow-hidden text-ellipsis' : ''}"
         >
             Updated {updated}{#if credit}<span class="mx-[0.5em]">·</span>{credit}{/if}
         </p>

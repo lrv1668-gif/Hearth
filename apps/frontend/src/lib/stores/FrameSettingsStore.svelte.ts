@@ -20,7 +20,7 @@ import {
     type PortraitRotation,
 } from '#lib/frame/settings.ts';
 import { categoryOptions } from '#lib/constants/ambient.ts';
-import type { PhotoCategory, PhotoSource } from '#lib/constants/photos.ts';
+import { ART_CATEGORIES, type ArtCategory, type PhotoCategory, type PhotoSource } from '#lib/constants/photos.ts';
 import {
     isGuestSecurity,
     isPhotoCard,
@@ -80,8 +80,10 @@ class FrameSettingsStore {
     /** The template's widget per slot, '' for an empty slot (see normalizeSlots). */
     slots = $state<(FrameWidgetId | '')[]>([...DEFAULT_FRAME_SLOTS]);
     ambientPosition = $state<AmbientPosition>(DEFAULT_AMBIENT_POSITION);
-    photoSource = $state<PhotoSource>('unsplash');
+    /** Ambient's sources, drawn from evenly; never empty (see toggleSource). */
+    photoSources = $state<PhotoSource[]>(['unsplash']);
     photoCategories = $state<PhotoCategory[]>(['nature', 'architecture']);
+    artCategories = $state<ArtCategory[]>(['landscapes']);
     /** Photo mode: the chosen uploads and how much of the info card to keep. */
     photoIds = $state<string[]>([]);
     photoCard = $state<PhotoCard>('full');
@@ -111,6 +113,18 @@ class FrameSettingsStore {
     error = $state(false);
     /** Counts saves that have landed, so views that read Display's state (the held photo) know to ask again. */
     saves = $state(0);
+
+    /** Ticks or unticks a source; the last one stays, since Ambient needs something to show. */
+    toggleSource(source: PhotoSource) {
+        if (!this.photoSources.includes(source)) this.photoSources = [...this.photoSources, source];
+        else if (this.photoSources.length > 1) this.photoSources = this.photoSources.filter((s) => s !== source);
+    }
+
+    toggleArtCategory(cat: ArtCategory) {
+        this.artCategories = this.artCategories.includes(cat)
+            ? this.artCategories.filter((c) => c !== cat)
+            : [...this.artCategories, cat];
+    }
 
     toggleCategory(cat: PhotoCategory) {
         this.photoCategories = this.photoCategories.includes(cat)
@@ -144,8 +158,11 @@ class FrameSettingsStore {
             template: this.template,
             slots: normalizeSlots(this.template, this.slots),
             ambient_position: this.ambientPosition,
-            photo_source: this.photoSource,
+            // The single choice older Display services read: the uploads and Unsplash as "both"
+            photo_source: legacyPhotoSource(this.photoSources),
             photo_categories: this.photoCategories,
+            photo_sources: this.photoSources,
+            art_categories: this.artCategories,
             photo_ids: this.photoIds,
             photo_card: this.photoCard,
             countdown_id: this.countdownId,
@@ -203,13 +220,27 @@ class FrameSettingsStore {
         if (isFrameTemplateId(saved.template)) this.template = saved.template;
         if (Array.isArray(saved.slots)) this.slots = normalizeSlots(this.template, saved.slots);
         if (isAmbientPosition(saved.ambient_position)) this.ambientPosition = saved.ambient_position;
-        if (saved.photo_source) this.photoSource = saved.photo_source;
+        if (Array.isArray(saved.photo_sources) && saved.photo_sources.length > 0)
+            this.photoSources = saved.photo_sources;
+        else if (saved.photo_source)
+            this.photoSources = saved.photo_source === 'both' ? ['local', 'unsplash'] : [saved.photo_source];
+        if (Array.isArray(saved.art_categories)) {
+            this.artCategories = saved.art_categories.filter((c): c is ArtCategory =>
+                ART_CATEGORIES.some((o) => o.id === c)
+            );
+        }
         if (Array.isArray(saved.photo_categories)) {
             this.photoCategories = saved.photo_categories.filter((c): c is PhotoCategory =>
                 categoryOptions.some((o) => o.id === c)
             );
         }
     }
+}
+
+/** The one-choice photo_source for `sources`: the uploads and Unsplash read as "both", else the first. */
+function legacyPhotoSource(sources: readonly PhotoSource[]): string {
+    if (sources.includes('local') && sources.includes('unsplash')) return 'both';
+    return sources[0] ?? 'unsplash';
 }
 
 export const frameSettings = new FrameSettingsStore();

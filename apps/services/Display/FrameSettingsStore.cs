@@ -55,6 +55,8 @@ public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase 
             "ALTER TABLE frame_settings ADD COLUMN photo_brightness INTEGER NOT NULL DEFAULT 100",
             "ALTER TABLE frame_settings ADD COLUMN photo_contrast INTEGER NOT NULL DEFAULT 100",
             "ALTER TABLE frame_settings ADD COLUMN photo_saturation INTEGER NOT NULL DEFAULT 100",
+            "ALTER TABLE frame_settings ADD COLUMN photo_sources TEXT NOT NULL DEFAULT '[]'",
+            "ALTER TABLE frame_settings ADD COLUMN art_categories TEXT NOT NULL DEFAULT '[]'",
         })
         {
             try { db.NonQuery(col); }
@@ -72,7 +74,7 @@ public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase 
                    width, height, photo_ids, photo_card, countdown_id, note_title, note_body,
                    photo_interval_minutes, portrait_rotation, text_size, dithering, quiet_start, quiet_end,
                    template, slots, guest_title, guest_network, guest_password, guest_security, guest_notes,
-                   custom_theme, photo_brightness, photo_contrast, photo_saturation
+                   custom_theme, photo_brightness, photo_contrast, photo_saturation, photo_sources, art_categories
             FROM frame_settings WHERE id = 1
             """, r => new FrameSettings(
                 r.GetString(0),
@@ -107,7 +109,9 @@ public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase 
                 r.IsDBNull(29) ? null : JsonSerializer.Deserialize<CustomFrameTheme>(r.GetString(29), HearthJson.SnakeCaseLower),
                 r.GetInt32(30),
                 r.GetInt32(31),
-                r.GetInt32(32)));
+                r.GetInt32(32),
+                JsonSerializer.Deserialize<string[]>(r.GetString(33)) ?? [],
+                JsonSerializer.Deserialize<string[]>(r.GetString(34)) ?? []));
 
     public FrameSettings Save(FrameSettings settings)
     {
@@ -118,14 +122,14 @@ public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase 
                                         portrait_rotation, text_size, dithering, quiet_start, quiet_end,
                                         template, slots, guest_title, guest_network, guest_password,
                                         guest_security, guest_notes, custom_theme, photo_brightness,
-                                        photo_contrast, photo_saturation, updated_at)
+                                        photo_contrast, photo_saturation, photo_sources, art_categories, updated_at)
             VALUES (1, $theme, $font, $orientation, $left, $right, $split, $ambient_position,
                     $photo_source, $photo_categories, $width, $height, $photo_ids, $photo_card,
                     $countdown_id, $note_title, $note_body, $photo_interval_minutes,
                     $portrait_rotation, $text_size, $dithering, $quiet_start, $quiet_end,
                     $template, $slots, $guest_title, $guest_network, $guest_password,
                     $guest_security, $guest_notes, $custom_theme, $photo_brightness,
-                    $photo_contrast, $photo_saturation, CURRENT_TIMESTAMP)
+                    $photo_contrast, $photo_saturation, $photo_sources, $art_categories, CURRENT_TIMESTAMP)
             ON CONFLICT (id) DO UPDATE SET
                 theme = excluded.theme, font = excluded.font, orientation = excluded.orientation,
                 left_ids = excluded.left_ids, right_ids = excluded.right_ids, split = excluded.split,
@@ -141,7 +145,8 @@ public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase 
                 guest_password = excluded.guest_password, guest_security = excluded.guest_security,
                 guest_notes = excluded.guest_notes, custom_theme = excluded.custom_theme,
                 photo_brightness = excluded.photo_brightness, photo_contrast = excluded.photo_contrast,
-                photo_saturation = excluded.photo_saturation,
+                photo_saturation = excluded.photo_saturation, photo_sources = excluded.photo_sources,
+                art_categories = excluded.art_categories,
                 updated_at = excluded.updated_at
             """, cmd =>
         {
@@ -181,6 +186,8 @@ public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase 
             cmd.AddParam("$photo_brightness", settings.PhotoBrightness);
             cmd.AddParam("$photo_contrast", settings.PhotoContrast);
             cmd.AddParam("$photo_saturation", settings.PhotoSaturation);
+            cmd.AddParam("$photo_sources", JsonSerializer.Serialize(settings.PhotoSources ?? []));
+            cmd.AddParam("$art_categories", JsonSerializer.Serialize(settings.ArtCategories ?? []));
         });
         return Get()!;
     }

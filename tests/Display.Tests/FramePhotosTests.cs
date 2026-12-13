@@ -300,15 +300,64 @@ public sealed class FramePhotosTests : IDisposable
     [Theory]
     [InlineData("unsplash", 5, 0.01, "unsplash")]
     [InlineData("local", 0, 0.9, "local")]
-    [InlineData("both", 5, 0.49, "local")]     // an even split, however many uploads
-    [InlineData("both", 5, 0.51, "unsplash")]
-    [InlineData("both", 200, 0.49, "local")]
-    [InlineData("both", 200, 0.51, "unsplash")]
-    [InlineData("both", 0, 0.0, "unsplash")]
-    public void ResolveSource_SplitsBothEvenly(string source, int uploads, double random, string expected)
+    [InlineData("art", 0, 0.9, "art")]
+    [InlineData("local,unsplash", 5, 0.49, "local")]     // an even split, however many uploads
+    [InlineData("local,unsplash", 5, 0.51, "unsplash")]
+    [InlineData("local,unsplash", 200, 0.49, "local")]
+    [InlineData("local,unsplash", 200, 0.51, "unsplash")]
+    [InlineData("local,unsplash", 0, 0.0, "unsplash")]   // no uploads: left out
+    [InlineData("unsplash,art,local", 3, 0.2, "unsplash")]
+    [InlineData("unsplash,art,local", 3, 0.5, "art")]
+    [InlineData("unsplash,art,local", 3, 0.9, "local")]
+    [InlineData("art,local", 0, 0.99, "art")]
+    public void ResolveSource_SplitsTheTickedSourcesEvenly(string sources, int uploads, double random, string expected)
     {
-        Assert.Equal(expected, FramePhotos.ResolveSource(source, uploads, random));
+        Assert.Equal(expected, FramePhotos.ResolveSource(sources.Split(','), uploads, random));
     }
+
+    [Fact]
+    public void AmbientKey_UploadsAndUnsplash_ReadsAsBoth()
+    {
+        // The key a held photo was saved with before sources could be several, so an upgrade keeps it
+        var before = FramePhotos.AmbientKey(Saved with { PhotoSource = "both" });
+
+        Assert.Equal(before, FramePhotos.AmbientKey(Saved with { PhotoSources = ["unsplash", "local"] }));
+    }
+
+    [Fact]
+    public void AmbientKey_ArtCategories_CountOnlyWhileArtIsTicked()
+    {
+        var unsplash = Saved with { ArtCategories = ["flowers"] };
+        var art = Saved with { PhotoSources = ["art"] };
+
+        Assert.Equal(FramePhotos.AmbientKey(Saved), FramePhotos.AmbientKey(unsplash));
+        Assert.NotEqual(FramePhotos.AmbientKey(art), FramePhotos.AmbientKey(art with { ArtCategories = ["flowers"] }));
+    }
+
+    [Fact]
+    public async Task Ambient_Art_AsksForTheArtCategories()
+    {
+        _photos.ResponseJson = Art("aic-1");
+        var saved = Saved with { PhotoSources = ["art"], ArtCategories = ["seascapes", "flowers"] };
+
+        var photo = await Holder().GetAsync(FrameModes.Ambient, saved);
+
+        var asked = _photos.RequestUris.Last(u => u.AbsolutePath == "/photos/random").Query;
+        Assert.Contains("source=art", asked, StringComparison.Ordinal);
+        Assert.Contains("query=seascapes%2Cflowers", asked, StringComparison.Ordinal);
+        Assert.Equal("Claude Monet", photo?.Artist);
+        Assert.Equal("Art Institute of Chicago", photo?.Museum);
+    }
+
+    [Fact]
+    public void ArtQuery_NoCategories_IsLandscapes()
+    {
+        Assert.Equal("landscapes", FramePhotos.ArtQuery([]));
+        Assert.Equal("seascapes,flowers", FramePhotos.ArtQuery(["seascapes", "flowers"]));
+    }
+
+    private static string Art(string id) =>
+        $$"""{"id":"{{id}}","url":"/photos/art/{{id}}.webp","thumb_url":null,"description":null,"photographer_name":null,"unsplash_link":null,"source":"art","title":"Water Lilies","artist":"Claude Monet","date":"1906","museum":"Art Institute of Chicago","source_link":"https://www.artic.edu/artworks/16568"}""";
 
     [Fact]
     public void Query_NoCategories_IsNature()

@@ -60,7 +60,7 @@
         filter === 'all' ? uploads : uploads.filter((p) => isUnpicked(usage.get(p.id)) === (filter === 'unpicked'))
     );
     // Ambient shows every upload when it draws from them, so "not picked" isn't "never shown"
-    const ambientUsesUploads = $derived(frameSettings.photoSource !== 'unsplash');
+    const ambientUsesUploads = $derived(frameSettings.photoSources.includes('local'));
     const selectedPinned = $derived(selected.some((id) => usage.get(id)?.pinned));
 
     function endSelect() {

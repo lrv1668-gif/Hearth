@@ -20,8 +20,9 @@ public sealed record FrameSettings(
     int Split,
     // Where Ambient mode's info card sits. Defaulted so older payloads and rows still read.
     string AmbientPosition = FrameSettings.DefaultAmbientPosition,
-    // Ambient photos: "unsplash", "local" (uploads), "both", or another Photos-service
-    // source, plus the Unsplash categories to draw from. Defaulted like AmbientPosition.
+    // Ambient photos as a single choice — "unsplash", "local" (uploads) or "both" — read only
+    // when PhotoSources is empty (settings saved before it), plus the Unsplash categories to
+    // draw from. Defaulted like AmbientPosition.
     string PhotoSource = FrameSettings.DefaultPhotoSource,
     IReadOnlyList<string>? PhotoCategories = null,
     // The panel's native (landscape) size in pixels; portrait swaps it. Defaulted to
@@ -73,11 +74,28 @@ public sealed record FrameSettings(
     // lifted toward how inky's dithering shows it. Never sent when the frame client dithers.
     int PhotoBrightness = FrameSettings.DefaultPhotoAdjust,
     int PhotoContrast = FrameSettings.DefaultPhotoAdjust,
-    int PhotoSaturation = FrameSettings.DefaultPhotoAdjust
+    int PhotoSaturation = FrameSettings.DefaultPhotoAdjust,
+    // Ambient photos: the sources ticked — "unsplash", "art" (museum paintings), "local" (uploads) —
+    // drawn from evenly, and the art categories to draw on. Empty sources reads PhotoSource, the
+    // single choice saved before this; see Sources.
+    IReadOnlyList<string>? PhotoSources = null,
+    IReadOnlyList<string>? ArtCategories = null
 )
 {
     public const string DefaultPhotoSource = "unsplash";
     public const int MaxPhotoCategories = 20;
+    public const int MaxPhotoSources = 5;
+
+    /// <summary>
+    /// The Ambient photo sources to draw from: <see cref="PhotoSources"/>, or — when it's empty, as
+    /// in settings saved before it — the single <see cref="PhotoSource"/>, "both" being the uploads
+    /// and Unsplash.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Sources =>
+        PhotoSources is { Count: > 0 } sources ? sources
+        : PhotoSource == "both" ? ["local", "unsplash"]
+        : [string.IsNullOrWhiteSpace(PhotoSource) ? DefaultPhotoSource : PhotoSource];
 
     public const string DefaultAmbientPosition = "bottom-left";
     public static readonly string[] AmbientPositions =
@@ -162,6 +180,12 @@ public sealed record FrameSettings(
         if (!AmbientPositions.Contains(AmbientPosition))
             return $"ambient_position must be one of {string.Join(", ", AmbientPositions)}";
         if (string.IsNullOrWhiteSpace(PhotoSource) || PhotoSource.Length > 40) return "photo_source required";
+        if (PhotoSources is { } sources &&
+            (sources.Count > MaxPhotoSources || sources.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 40) ||
+             sources.Distinct().Count() != sources.Count))
+            return $"at most {MaxPhotoSources} photo sources, none blank or repeated";
+        if (ArtCategories is { } art && (art.Count > MaxPhotoCategories || art.Any(string.IsNullOrWhiteSpace)))
+            return $"at most {MaxPhotoCategories} art categories, none blank";
         if (PhotoCategories is { } categories &&
             (categories.Count > MaxPhotoCategories || categories.Any(string.IsNullOrWhiteSpace)))
             return $"at most {MaxPhotoCategories} photo categories, none blank";

@@ -5,6 +5,7 @@
     import AmbientSourceSettings from '../AmbientSourceSettings.svelte';
     import AmbientCadenceSettings from '../AmbientCadenceSettings.svelte';
     import AmbientCategorySettings from '../AmbientCategorySettings.svelte';
+    import AmbientArtCategorySettings from '../AmbientArtCategorySettings.svelte';
     import LocalPhotosSettings from '../LocalPhotosSettings.svelte';
     import FramePhotoSettings from '../FramePhotoSettings.svelte';
     import { frameSettings } from '#lib/stores/FrameSettingsStore.svelte.ts';
@@ -19,13 +20,21 @@
     {#snippet left()}
         <SettingsCard
             title="Photo source"
-            description="Curated Unsplash photos, your own uploads, or a mix of both — for Ambient on the frame and every device."
+            description="Curated Unsplash photos, public-domain paintings from museum collections, your own uploads, or any mix — for Ambient on the frame and every device."
         >
             <AmbientSourceSettings />
         </SettingsCard>
-        {#if frameSettings.photoSource === 'unsplash' || frameSettings.photoSource === 'both'}
+        {#if frameSettings.photoSources.includes('unsplash')}
             <SettingsCard title="Categories" description="Which Unsplash photos to draw from. Shared with the frame.">
                 <AmbientCategorySettings />
+            </SettingsCard>
+        {/if}
+        {#if frameSettings.photoSources.includes('art')}
+            <SettingsCard
+                title="Museum art"
+                description="Public-domain works from the Art Institute of Chicago and the Cleveland Museum of Art, picked to fit the frame’s shape."
+            >
+                <AmbientArtCategorySettings />
             </SettingsCard>
         {/if}
         <!-- Always shown: Photo mode picks from uploads whatever Ambient's source is -->
