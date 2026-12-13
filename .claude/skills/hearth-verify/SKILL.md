@@ -1,5 +1,5 @@
 ---
-name: verify
+name: hearth-verify
 description: Build, run, and drive the Hearth frontend to verify changes at the real UI surface. Use before committing any UI-visible change, or when the user asks to check that something works, test it in the browser, take a screenshot, or confirm a widget/theme/settings/frame change renders correctly.
 ---
 
@@ -20,7 +20,7 @@ The user's live stack runs as compose project `hearth` (pinned by `name:` in `in
 Name the sandbox `hearth-sbx-<worktree name>` (lowercase; e.g. `hearth-sbx-docker-cleanup-skill-41829e`) and use that name for both the project and the image prefix, so `docker-cleanup` can tell it apart:
 
 ```bash
-cd infra && HEARTH_IMAGE_PREFIX=hearth-sbx-<name> docker compose -p hearth-sbx-<name> -f docker-compose.yml -f docker-compose.override.yml -f ../.claude/skills/verify/sandbox.override.yml up --build -d
+cd infra && HEARTH_IMAGE_PREFIX=hearth-sbx-<name> docker compose -p hearth-sbx-<name> -f docker-compose.yml -f docker-compose.override.yml -f ../.claude/skills/hearth-verify/sandbox.override.yml up --build -d
 ```
 
 - [`sandbox.override.yml`](sandbox.override.yml) drops every host port except Caddy on `127.0.0.1:8880`. Open http://localhost:8880 — the dev frontend container behind the sandbox's own Caddy — and hit endpoints at `http://localhost:8880/<prefix>/...`. If 8880 is taken (another session's sandbox), edit the port there.

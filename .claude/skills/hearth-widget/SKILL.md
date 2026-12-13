@@ -223,7 +223,7 @@ Only widgets that stay correct between scheduled refreshes (an hour or more) bel
 5. `lib/frameLoaders.ts` — add its loader to `frameWidgetLoaders`, or `null` when it only uses the always-loaded data (weather, tasks, calendar and almanac); type-check fails until every widget has an entry
 6. the Daily widgets list under **Frame modes** in `README.md` and the `Frame` badge in `site/index.html`
 
-Check it at `/frame?mode=daily&left=your-id` and in each size it takes — e.g. `/frame?mode=daily&template=quad&slots=your-id`, `template=halves&slots=your-id`, `template=full&slots=your-id`, in portrait too — with the `verify` skill.
+Check it at `/frame?mode=daily&left=your-id` and in each size it takes — e.g. `/frame?mode=daily&template=quad&slots=your-id`, `template=halves&slots=your-id`, `template=full&slots=your-id`, in portrait too — with the `hearth-verify` skill.
 
 ---
 
@@ -244,4 +244,4 @@ Check it at `/frame?mode=daily&left=your-id` and in each size it takes — e.g. 
 - [ ] Intervals cleaned up via `return () => clearInterval(id)` inside `$effect`
 - [ ] Frame widget (if any): shared view in `widgets/views/`, registered in `frameWidgets.ts`, sizes in `frameWidgetSizes`, slot in `FrameDaily.svelte`, loader in `frameWidgetLoaders`
 - [ ] Widget added to `README.md` ("What it shows" list), `docs/SOFTWARE-DESIGN.md` and the `site/index.html` widget grid
-- [ ] `npm run check` and `npm run test` pass, and the widget was checked in the real UI with the `verify` skill
+- [ ] `npm run check` and `npm run test` pass, and the widget was checked in the real UI with the `hearth-verify` skill
