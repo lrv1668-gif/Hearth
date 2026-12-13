@@ -130,8 +130,8 @@ The full list is in [`apps/services/CLAUDE.md`](../../../apps/services/CLAUDE.md
 | `apps/frontend/vite.config.ts` | `'/<prefix>': process.env.<PREFIX>_URL ?? 'http://localhost:<port>'` in the dev proxy |
 | `apps/frontend/src/lib/constants/services.ts` | `{ id: '<prefix>', label: '…' }` so Settings → Diagnostics lists it |
 | `.github/workflows/ci.yml` | `- { service: <prefix>, project: <Service> }` in the `publish-images` matrix |
-| `.claude/skills/verify/sandbox.override.yml` | `<prefix>: { ports: !reset [] }` — without it every sandbox binds `<port>` on the host and clashes with the live stack |
-| `.claude/skills/verify/SKILL.md` | The live stack's port range in **Sandbox stack** and the `frontend` preview note, if `<port>` extends it |
+| `.claude/skills/hearth-verify/sandbox.override.yml` | `<prefix>: { ports: !reset [] }` — without it every sandbox binds `<port>` on the host and clashes with the live stack |
+| `.claude/skills/hearth-verify/SKILL.md` | The live stack's port range in **Sandbox stack** and the `frontend` preview note, if `<port>` extends it |
 
 There are no per-service Dockerfiles — `apps/services/Dockerfile` builds every service from the `SERVICE` build arg.
 
@@ -184,4 +184,4 @@ Use the `write-unit-tests` skill: `tests/<Service>.Tests/`, added to `Hearth.sln
 - [ ] `api/<prefix>.ts` namespace, wired into `api.ts`
 - [ ] Test project added; `dotnet build Hearth.slnx && dotnet test Hearth.slnx` pass
 - [ ] `docs/SOFTWARE-DESIGN.md`, `README.md`, `site/` updated
-- [ ] In a `verify` sandbox stack (never a plain `docker compose up` — that replaces the live `hearth` project), `curl http://localhost:8880/<prefix>/health` is healthy and Settings → Diagnostics lists it
+- [ ] In a `hearth-verify` sandbox stack (never a plain `docker compose up` — that replaces the live `hearth` project), `curl http://localhost:8880/<prefix>/health` is healthy and Settings → Diagnostics lists it

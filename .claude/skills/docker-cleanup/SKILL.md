@@ -27,7 +27,7 @@ docker images --format '{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.CreatedSince}}\t{{
 
 Sort what you find:
 
-- **Mine**: this session's sandbox — the `verify` skill names it `hearth-sbx-<worktree name>`, as both compose project and image prefix — plus any other project, image or tag this session created. Clean these up without asking.
+- **Mine**: this session's sandbox — the `hearth-verify` skill names it `hearth-sbx-<worktree name>`, as both compose project and image prefix — plus any other project, image or tag this session created. Clean these up without asking.
 - **Orphaned**: Hearth sandbox leftovers (other `hearth-sbx-*` or `hearth-demo*` projects, volumes and images) that no container uses, running or stopped. Clean these up too, and name them in the report. A `hearth-sbx-*` stack that's still running belongs to another session: leave it.
 - **Unclear**: anything else that looks like a sandbox but still has a container, or that you can't place. List it and ask.
 
