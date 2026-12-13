@@ -4,8 +4,10 @@ using Weather.Records;
 
 namespace Weather;
 
-public sealed class WeatherFetcher(HttpClient http)
+public sealed class WeatherFetcher(HttpClient http, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     private static readonly Dictionary<int, string> WmoDescriptions = new()
     {
         [0]  = "Clear sky",
@@ -51,7 +53,7 @@ public sealed class WeatherFetcher(HttpClient http)
         var wind    = current.GetProperty("wind_speed_10m").GetDouble();
         double? uvIndex = current.TryGetProperty("uv_index", out var uvEl)
             && uvEl.ValueKind == JsonValueKind.Number ? uvEl.GetDouble() : null;
-        var fetchedAt = DateTime.UtcNow.ToString("o");
+        var fetchedAt = _time.GetUtcNow().UtcDateTime.ToString("o");
         double? NumberOf(string name) =>
             current.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number ? el.GetDouble() : null;
 

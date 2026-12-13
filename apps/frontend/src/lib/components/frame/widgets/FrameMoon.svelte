@@ -1,17 +1,14 @@
 <script lang="ts">
+    import type { AlmanacMoon } from '#lib/api.ts';
     import type { FrameSize } from '#lib/constants/frameTemplates.ts';
-    import { calcMoonPhase, moonPath, upcomingPhases } from '#lib/constants/moonphase.ts';
+    import { shortDate } from '#lib/almanac.ts';
+    import { moonPath, nextPhaseText } from '#lib/moon.ts';
 
     // `size`: the template slot's size class. L adds the lunar month ahead as a strip of
     // the next four major phases, and so does M when the slot isn't tall; S sets the name
     // a step smaller.
-    let { now, size }: { now: Date; size: FrameSize } = $props();
+    let { moon, size }: { moon: AlmanacMoon; size: FrameSize } = $props();
     const large = $derived(size === 'l');
-
-    const moon = $derived(calcMoonPhase(now));
-    const phases = $derived(upcomingPhases(now));
-
-    const shortDate = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 </script>
 
 {#snippet disc(phase: number, label?: string)}
@@ -44,18 +41,18 @@ wider than tall; left out of a tall M slot). The lit side is the solid
             </p>
             <p class="type-body mt-3">{moon.illumination}% illuminated</p>
             <p class="type-body">
-                {moon.nextName} in {moon.nextDays} day{moon.nextDays === 1 ? '' : 's'}
+                {nextPhaseText(moon)}
             </p>
         </div>
     </div>
     {#if size !== 's'}
         <ul class="strip grid shrink-0 grid-cols-4 gap-6 border-t-3 border-(--border) pt-8 {large ? '' : 'optional'}">
-            {#each phases as p (p.name)}
+            {#each moon.upcoming as p (p.name)}
                 <li class="flex items-center gap-4">
                     <span class="type-body h-[2.2em] w-[2.2em] shrink-0">{@render disc(p.phase)}</span>
                     <span class="min-w-0">
                         <span class="type-label block truncate font-semibold">{p.name}</span>
-                        <span class="type-label block truncate">{shortDate(p.date)}</span>
+                        <span class="type-label block truncate">{shortDate(p.date, { weekday: true })}</span>
                     </span>
                 </li>
             {/each}

@@ -1,9 +1,14 @@
 /** Display wording for the Almanac service's facts — shared by the dashboard widget and the frame. */
 
-/** "Nov 3" for a "YYYY-MM-DD" date, kept local ("YYYY-MM-DD" alone would parse as UTC). */
-export function shortDate(iso: string): string {
+/** "Nov 3" ("Mon, Nov 3" with `weekday`) for a "YYYY-MM-DD" date, kept local
+ *  ("YYYY-MM-DD" alone would parse as UTC). */
+export function shortDate(iso: string, { weekday = false } = {}): string {
     const [y, m, d] = iso.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+        weekday: weekday ? 'short' : undefined,
+        month: 'short',
+        day: 'numeric',
+    });
 }
 
 export function trendText(perDay: number): string {

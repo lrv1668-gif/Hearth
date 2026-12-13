@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,8 @@ public static class HearthServiceCollectionExtensions
             opts.SerializerOptions.PropertyNamingPolicy = HearthJson.SnakeCaseLower.PropertyNamingPolicy);
         // GET /<service>/health (HearthHealth.MapHearthHealth); services add their own checks
         services.AddHealthChecks();
+        // The clock every service takes its time from, so tests can swap in a FakeTimeProvider
+        services.TryAddSingleton(TimeProvider.System);
 
         return services;
     }

@@ -131,10 +131,12 @@
                     <FrameEmpty text="Almanac unavailable" small />
                 {/if}
             {:else if id === 'moon'}
-                {#if size}
-                    <FrameMoon {now} {size} />
+                {#if !almanacStore.almanac}
+                    <FrameEmpty text="Moon phase unavailable" small />
+                {:else if size}
+                    <FrameMoon moon={almanacStore.almanac.moon} {size} />
                 {:else}
-                    <MoonPhaseView {now} />
+                    <MoonPhaseView moon={almanacStore.almanac.moon} />
                 {/if}
             {:else if id === 'quote'}
                 {#if size}

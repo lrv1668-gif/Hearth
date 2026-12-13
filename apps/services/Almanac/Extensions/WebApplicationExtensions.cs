@@ -14,7 +14,8 @@ public static class WebApplicationExtensions
 
     private static void AddAlmanacEndpoints(this WebApplication app)
     {
-        app.MapGet("/almanac", async (AlmanacService service, HomeLocationClient homeClient, CancellationToken ct) =>
+        app.MapGet("/almanac", async (
+            AlmanacService service, HomeLocationClient homeClient, TimeProvider clock, CancellationToken ct) =>
         {
             var home = await homeClient.GetAsync(ct);
             // Unlike Weather, missing coordinates are not fatal: season and phenology
@@ -24,7 +25,7 @@ public static class WebApplicationExtensions
             if (missing && Interlocked.Exchange(ref _reportedMissing, 1) == 0)
                 app.Logger.LogError("No home location — the daylight section will be omitted. Set one in Settings → Home, or LATITUDE and LONGITUDE in the .env file.");
             else if (!missing) Interlocked.Exchange(ref _reportedMissing, 0);
-            return Results.Ok(service.Build(DateTimeOffset.UtcNow, home));
+            return Results.Ok(service.Build(clock.GetUtcNow(), home));
         });
     }
 }

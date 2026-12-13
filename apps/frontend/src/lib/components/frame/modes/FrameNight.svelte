@@ -1,15 +1,15 @@
 <script lang="ts">
+    import type { AlmanacMoonPhase } from '#lib/api.ts';
     import { weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
-    import { calcMoonPhase, moonPath } from '#lib/constants/moonphase.ts';
+    import { almanacStore } from '#lib/stores/AlmanacStore.svelte.ts';
+    import { moonPath, nextPhaseText } from '#lib/moon.ts';
     import { nextSunrise } from '#lib/frame/sky.ts';
     import FrameAlert from '../FrameAlert.svelte';
+    import FrameEmpty from '../FrameEmpty.svelte';
 
     let { now }: { now: Date } = $props();
 
-    const DAY = 86_400_000;
-    const moon = $derived(calcMoonPhase(now));
-    const lastNight = $derived(calcMoonPhase(new Date(now.getTime() - DAY)));
-    const tomorrow = $derived(calcMoonPhase(new Date(now.getTime() + DAY)));
+    const moon = $derived(almanacStore.almanac?.moon ?? null);
     const sunrise = $derived(nextSunrise(weatherStore.forecast, now));
     const sunriseTime = $derived(sunrise?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
     const temperature = $derived(weatherStore.current ? Math.round(weatherStore.current.temperature) : null);
@@ -28,7 +28,7 @@
     </svg>
 {/snippet}
 
-{#snippet neighbour(m: ReturnType<typeof calcMoonPhase>, when: string)}
+{#snippet neighbour(m: AlmanacMoonPhase, when: string)}
     <!-- Only the disc takes up room, so the row centres it on the big moon; the caption hangs below. -->
     <figure class="relative">
         {@render disc(m.phase, `${when}: ${m.name}`, 'side')}
@@ -49,17 +49,19 @@ when there is one (frost tonight). Drawn like the dashboard's MoonPhaseView (out
 widget row. The theme is whatever the frame uses; a dark one such as Night suits it best.
 -->
 <div class="absolute inset-0 flex flex-col items-center justify-center gap-10 text-center">
-    <div class="flex items-center gap-16">
-        {@render neighbour(lastNight, 'Last night')}
-        {@render disc(moon.phase, `Moon phase: ${moon.name}`, 'moon')}
-        {@render neighbour(tomorrow, 'Tomorrow')}
-    </div>
-    <div>
-        <p class="type-hero font-(family-name:--display-family) leading-none font-medium italic">{moon.name}</p>
-        <p class="type-body mt-4">
-            {moon.illumination}% illuminated · {moon.nextName} in {moon.nextDays} day{moon.nextDays === 1 ? '' : 's'}
-        </p>
-    </div>
+    {#if moon}
+        <div class="flex items-center gap-16">
+            {@render neighbour(moon.yesterday, 'Last night')}
+            {@render disc(moon.phase, `Moon phase: ${moon.name}`, 'moon')}
+            {@render neighbour(moon.tomorrow, 'Tomorrow')}
+        </div>
+        <div>
+            <p class="type-hero font-(family-name:--display-family) leading-none font-medium italic">{moon.name}</p>
+            <p class="type-body mt-4">{moon.illumination}% illuminated · {nextPhaseText(moon)}</p>
+        </div>
+    {:else}
+        <FrameEmpty text="Moon phase unavailable" />
+    {/if}
     {#if sunriseTime || temperature !== null}
         <p class="type-subtitle font-semibold">
             {[sunriseTime && `Sunrise ${sunriseTime}`, temperature !== null && `${temperature}°`]

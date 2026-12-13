@@ -1,8 +1,19 @@
 <script lang="ts">
+    import { onMount } from 'svelte';
+    import SkeletonLoader from '#lib/components/SkeletonLoader.svelte';
+    import { MINUTE, poll } from '#lib/utils.ts';
+    import { almanacStore, loadAlmanac } from '#lib/stores/AlmanacStore.svelte.ts';
     import MoonPhaseView from './views/MoonPhaseView.svelte';
 
-    /** The dashboard's ticking clock, so the phase rolls over without a reload. */
-    let { now = new Date() }: { now?: Date } = $props();
+    let loadPromise = $state<Promise<void>>(new Promise(() => {}));
+
+    onMount(() => {
+        loadPromise = loadAlmanac();
+        // Hourly, so the phase moves on with the night on an always-on screen
+        return poll(loadAlmanac, 60 * MINUTE);
+    });
 </script>
 
-<MoonPhaseView {now} />
+<SkeletonLoader promise={loadPromise}>
+    <MoonPhaseView moon={almanacStore.error ? null : (almanacStore.almanac?.moon ?? null)} />
+</SkeletonLoader>

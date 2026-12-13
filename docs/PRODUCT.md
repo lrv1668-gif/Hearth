@@ -160,7 +160,7 @@ There are no animations or partial-refresh transitions between Ambient and Daily
 - Weather: current conditions + today's forecast + 5-day (Open-Meteo or similar free API, no key required); includes sunrise and sunset times for the current day, and each day's chance of rain or snow when it's likely
 - Date in every mode; a live clock in the browser, an "Updated" time on the e-paper frame (which only redraws when its picture changes)
 - Countdown events: one-off events tracked by days remaining; five nearest upcoming events shown in a dedicated widget
-- Moon phase: front-end computed lunar phase with phase name, illumination %, SVG visualization, and countdown to the next major phase
+- Moon phase: lunar phase from the Almanac service with phase name, illumination %, SVG visualization, and countdown to the next major phase
 - Today's arc: an ambient ribbon showing the shape of the day — night, daylight, golden hours, solar noon — with today's events and timed tasks as quiet marks and a dot for "now"
 - News feeds: user-configured RSS/Atom feeds with a configurable article count, shared by every device in the house; the frame shows their headlines, picked hourly
 - Almanac: where we are in the year — season progress with equinox/solstice countdown pinned, plus two rotating one-line facts chosen by timeliness: daylight trend with the next milestone ("Last 8 pm sunset · Aug 13"), first/last frost countdown (only when ≤6 weeks out), or a curated seasonal note; computed entirely locally, no external API

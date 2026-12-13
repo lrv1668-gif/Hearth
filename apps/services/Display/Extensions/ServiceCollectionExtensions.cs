@@ -1,5 +1,4 @@
 using Data.Extensions;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServiceDefaults;
 
 namespace Display.Extensions;
@@ -27,7 +26,6 @@ public static class ServiceCollectionExtensions
         serviceCollection.AddSingleton<FrameRenderService>();
         serviceCollection.AddSingleton<FramePolls>();
         serviceCollection.AddHostedService(services => services.GetRequiredService<FrameRenderService>());
-        serviceCollection.TryAddSingleton(TimeProvider.System);
         serviceCollection.AddHearthCache();
         serviceCollection.AddHttpClient<GeocodingClient>(http => http.Timeout = TimeSpan.FromSeconds(10));
         serviceCollection.AddHttpClient<RendererClient>((services, http) =>

@@ -139,4 +139,17 @@ public sealed class IcsEndpointTests : IDisposable
 
         Assert.True(response.IsSuccessStatusCode);
     }
+
+    [Fact]
+    public async Task GoogleAuth_NotConfigured_Returns503WithTheMissingVariable()
+    {
+        // Blanked, so a developer's own Google client in the environment can't satisfy it
+        using var unconfigured = _factory.WithWebHostBuilder(host => host.UseSetting("GOOGLE_CLIENT_ID", ""));
+
+        var response = await unconfigured.CreateClient().GetAsync("/calendar/google/auth");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("GOOGLE_CLIENT_ID not configured", body.GetProperty("error").GetString());
+    }
 }
