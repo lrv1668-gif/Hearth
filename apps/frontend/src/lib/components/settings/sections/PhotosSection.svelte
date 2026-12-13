@@ -6,6 +6,7 @@
     import AmbientCadenceSettings from '../AmbientCadenceSettings.svelte';
     import AmbientCategorySettings from '../AmbientCategorySettings.svelte';
     import AmbientArtCategorySettings from '../AmbientArtCategorySettings.svelte';
+    import SettingsGroup from '#lib/components/ui/SettingsGroup.svelte';
     import LocalPhotosSettings from '../LocalPhotosSettings.svelte';
     import FramePhotoSettings from '../FramePhotoSettings.svelte';
     import { frameSettings } from '#lib/stores/FrameSettingsStore.svelte.ts';
@@ -24,17 +25,27 @@
         >
             <AmbientSourceSettings />
         </SettingsCard>
-        {#if frameSettings.photoSources.includes('unsplash')}
-            <SettingsCard title="Categories" description="Which Unsplash photos to draw from. Shared with the frame.">
-                <AmbientCategorySettings />
-            </SettingsCard>
-        {/if}
-        {#if frameSettings.photoSources.includes('art')}
-            <SettingsCard
-                title="Museum art"
-                description="Public-domain works from the Art Institute of Chicago and the Cleveland Museum of Art, picked to fit the frame’s shape."
-            >
-                <AmbientArtCategorySettings />
+        <!-- One card for every source's categories, a group per ticked source that has them -->
+        {#if frameSettings.photoSources.includes('unsplash') || frameSettings.photoSources.includes('art')}
+            <SettingsCard title="Categories" description="What Ambient draws from each source. Shared with the frame.">
+                <div class="flex flex-col gap-5">
+                    {#if frameSettings.photoSources.includes('unsplash')}
+                        <SettingsGroup
+                            title="Unsplash"
+                            description="Pick any to filter by. Leave all off to show nature."
+                        >
+                            <AmbientCategorySettings />
+                        </SettingsGroup>
+                    {/if}
+                    {#if frameSettings.photoSources.includes('art')}
+                        <SettingsGroup
+                            title="Museum art"
+                            description="Public-domain works from the Art Institute of Chicago and the Cleveland Museum of Art, picked to fit the frame’s shape. Pick any to draw from; leave all off to show landscapes."
+                        >
+                            <AmbientArtCategorySettings />
+                        </SettingsGroup>
+                    {/if}
+                </div>
             </SettingsCard>
         {/if}
         <!-- Always shown: Photo mode picks from uploads whatever Ambient's source is -->
