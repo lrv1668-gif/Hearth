@@ -77,7 +77,7 @@ fits the slot. A wide slot flows a full week into two columns.
                 <dd class="min-w-0">
                     {#each shown as entry, i (i)}
                         <p class="type-body truncate">
-                            {#if entry.time}<span class="type-label mr-2 text-(--text-2)">
+                            {#if entry.time}<span class="type-label mr-2">
                                     {entry.time}
                                 </span>{/if}{entry.title}
                         </p>

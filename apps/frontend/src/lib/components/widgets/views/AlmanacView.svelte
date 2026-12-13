@@ -25,12 +25,12 @@ on the dashboard, an outlined pure-ink bar on the frame (see routes/frame).
         <div>
             <div class="flex items-baseline justify-between gap-4">
                 <p class="font-semibold text-(--text-1)">{almanac.season.label}</p>
-                <p class="type-label text-(--text-2)">
+                <p class="type-label text-(--text-1)">
                     day {almanac.season.day_of_season} of {almanac.season.total_days}
                 </p>
             </div>
             <div class="meter mt-[0.4em]"><div style="width: {percent}%"></div></div>
-            <p class="type-label mt-[0.4em] text-(--text-2)">
+            <p class="type-label mt-[0.4em] text-(--text-1)">
                 {almanac.season.next_marker} in {almanac.season.days_until_marker} days
             </p>
         </div>

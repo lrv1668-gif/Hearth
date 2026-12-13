@@ -52,16 +52,16 @@ columns, the same line for every day; at the end of the weekday row in wide ones
             <Droplet class="icon-xs" />
             {#if value !== null}<span class="font-semibold text-(--text-1)">{value}%</span>{/if}
         </span>
-        {#if expected}<span class="whitespace-nowrap">{expected}</span>{/if}
+        {#if expected}<span class="whitespace-nowrap text-(--text-1)">{expected}</span>{/if}
     </span>
 {/snippet}
 
 {#snippet range(day: (typeof days)[number], bar: { left: number; width: number })}
-    <span class="text-(--text-2)">{Math.round(day.temp_min)}°</span>
+    <span>{Math.round(day.temp_min)}°</span>
     <span class="hatch relative h-4.5">
         <span class="absolute inset-y-0 bg-(--text-1)" style="left: {bar.left}%; width: {bar.width}%"></span>
     </span>
-    <span>{Math.round(day.temp_max)}°</span>
+    <span class="font-semibold">{Math.round(day.temp_max)}°</span>
 {/snippet}
 
 {#if days.length > 0 || (alert && weatherStore.alerts.length > 0)}

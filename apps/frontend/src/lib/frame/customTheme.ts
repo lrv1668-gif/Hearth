@@ -3,7 +3,15 @@
    and expanded here into the full set of frame tokens. Saved by the Display service as
    `custom_theme`; /frame applies it inline over the `epaper-custom` fallback block. */
 import { FRAME_INKS } from '#lib/constants/frameThemes.ts';
-import { contrast, FRAME_FILLS, fillFor, nearestFill } from './inks.ts';
+import {
+    contrast,
+    FRAME_FILLS,
+    fillFor,
+    nearestFill,
+    PANEL_SECONDARY_CONTRAST,
+    PANEL_TEXT_CONTRAST,
+    panelContrast,
+} from './inks.ts';
 
 export const PAPERS = ['#ffffff', '#000000'] as const;
 
@@ -26,7 +34,7 @@ type RoleKind = 'paper' | 'ink' | 'fill';
 export const ROLE_INFO: Record<CustomRole, { label: string; hint: string; kind: RoleKind }> = {
     paper: { label: 'Paper', hint: 'The background', kind: 'paper' },
     text: { label: 'Type', hint: 'Headings, times and list items', kind: 'ink' },
-    secondary: { label: 'Secondary type', hint: 'Details, captions and icons', kind: 'ink' },
+    secondary: { label: 'Secondary type', hint: 'Labels, captions and icons', kind: 'ink' },
     rule: { label: 'Rules', hint: 'Dividers and outlines', kind: 'ink' },
     accent: { label: 'Accent', hint: 'Today, now and other marks', kind: 'ink' },
     block: { label: 'Block', hint: 'The date block and other solid shapes', kind: 'ink' },
@@ -81,6 +89,11 @@ function worstOnBackgrounds(t: CustomFrameTheme, ink: string): number {
     return Math.min(contrast(ink, t.paper), contrast(ink, t.surface), contrast(ink, t.band));
 }
 
+/** The same, as the panel prints the inks — what type is judged by (lib/frame/inks.ts). */
+function worstOnPanel(t: CustomFrameTheme, ink: string): number {
+    return Math.min(panelContrast(ink, t.paper), panelContrast(ink, t.surface), panelContrast(ink, t.band));
+}
+
 /** How `hex` would look in `role`, given the rest of `theme`. */
 export function rate(theme: CustomFrameTheme, role: CustomRole, hex: string): Rating {
     const t = { ...theme, [role]: hex };
@@ -91,17 +104,17 @@ export function rate(theme: CustomFrameTheme, role: CustomRole, hex: string): Ra
                 : good('The panel’s brightest white');
         case 'text': {
             if (hex === t.paper) return avoid('Same as the paper — type would vanish');
-            const c = worstOnBackgrounds(t, hex);
-            if (c >= 7) return good(`${ratio(c)} — crisp at every size`);
-            if (c >= 4.5) return ok(`${ratio(c)} — readable, but softer than black or white`);
-            return avoid(`Only ${ratio(c)} on the paper or a fill — too faint for reading type`);
+            const c = worstOnPanel(t, hex);
+            if (c >= 7) return good(`${ratio(c)} on the panel — crisp at every size`);
+            if (c >= PANEL_TEXT_CONTRAST) return ok(`${ratio(c)} on the panel — readable, but softer`);
+            return avoid(`Only ${ratio(c)} on the panel — too faint for times and numbers`);
         }
         case 'secondary': {
             if (hex === t.paper) return avoid('Same as the paper — details would vanish');
-            const c = worstOnBackgrounds(t, hex);
-            if (c >= 4.5) return good(`${ratio(c)} — readable at any size`);
-            if (c >= 3) return ok(`${ratio(c)} — fine at frame sizes, not for small print`);
-            return avoid(`Only ${ratio(c)} — details and captions would be hard to read`);
+            const c = worstOnPanel(t, hex);
+            if (c >= 4.5) return good(`${ratio(c)} on the panel — clear captions`);
+            if (c >= PANEL_SECONDARY_CONTRAST) return ok(`${ratio(c)} on the panel — fine for captions and labels`);
+            return avoid(`Only ${ratio(c)} on the panel — captions would be hard to read`);
         }
         case 'rule': {
             if (hex === t.paper) return avoid('Same as the paper — rules would disappear');
@@ -136,10 +149,12 @@ function rateFill(t: CustomFrameTheme, role: CustomRole, hex: string): Rating {
     const fill = fillFor(hex);
     if (!fill) return avoid('Not a colour the panel can print');
     if (role !== 'golden') {
-        const text = contrast(t.text, hex);
-        const secondary = contrast(t.secondary, hex);
-        if (text < 4.5) return avoid(`Type is only ${ratio(text)} on it`);
-        if (secondary < 3) return avoid(`Secondary type is only ${ratio(secondary)} on it`);
+        const text = panelContrast(t.text, hex);
+        const secondary = panelContrast(t.secondary, hex);
+        if (text < PANEL_TEXT_CONTRAST) return avoid(`Type is only ${ratio(text)} on it on the panel`);
+        if (secondary < PANEL_SECONDARY_CONTRAST) {
+            return avoid(`Secondary type is only ${ratio(secondary)} on it on the panel`);
+        }
     }
     if (hex === t.paper) return good('No tint — plain paper');
     switch (fill.grain) {

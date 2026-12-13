@@ -42,7 +42,7 @@ Flat inks only, so it takes Daily's ordered dither.
         {/if}
         <div class="my-10 h-3 w-40 bg-(--block)"></div>
         <p class="type-hero font-(family-name:--display-family) leading-tight font-medium">{countdown.task.title}</p>
-        <p class="type-subtitle mt-4 text-(--text-2)">{date}</p>
+        <p class="type-subtitle mt-4">{date}</p>
         {#if next}
             <p class="type-body mt-16 text-(--text-2)">
                 Then <span class="font-semibold text-(--text-1)">{next.task.title}</span>

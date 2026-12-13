@@ -43,7 +43,7 @@ today, open otherwise), and the title beside.
                             <span class="type-label block leading-tight font-semibold tracking-[0.16em] uppercase">
                                 {railDayLabel(event, now)}
                             </span>
-                            <span class="type-label block leading-tight">
+                            <span class="type-label block leading-tight text-(--text-1)">
                                 {eventTime(event) ?? 'All day'}
                             </span>
                         </p>
@@ -66,7 +66,7 @@ today, open otherwise), and the title beside.
                                 <span class="font-semibold tracking-[0.16em] uppercase">
                                     {railDayLabel(event, now)}
                                 </span>
-                                · {eventTime(event) ?? 'All day'}
+                                · <span class="text-(--text-1)">{eventTime(event) ?? 'All day'}</span>
                             </p>
                         {/if}
                         <p class="type-body truncate">{event.title}</p>

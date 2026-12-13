@@ -104,7 +104,7 @@ in M and L slots it becomes the poster, its count in --accent.
             >
                 {task.title}
             </p>
-            <p class="{size === 's' ? 'type-label' : 'type-body'} mt-2 max-w-full shrink-0 truncate text-(--text-2)">
+            <p class="{size === 's' ? 'type-label' : 'type-body'} mt-2 max-w-full shrink-0 truncate">
                 {dateLabel(task.due_date!)}
             </p>
         </div>
@@ -135,7 +135,7 @@ in M and L slots it becomes the poster, its count in --accent.
                                 </span>
                                 <span class="min-w-6 flex-1 -translate-y-2 border-b-3 border-dotted border-(--border)"
                                 ></span>
-                                <span class="type-label shrink-0 text-(--text-2)">{daysLabel(c.days)}</span>
+                                <span class="type-label shrink-0">{daysLabel(c.days)}</span>
                             </li>
                         {/each}
                     </ul>

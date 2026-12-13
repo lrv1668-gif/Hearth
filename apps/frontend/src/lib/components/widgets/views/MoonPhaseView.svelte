@@ -26,8 +26,8 @@ outline uses --stroke (1.5px, 3px on the frame) and the unlit side shows the gro
     </svg>
     <div class="min-w-0">
         <p class="font-semibold text-(--text-1)">{moon.name}</p>
-        <p class="type-label text-(--text-2)">{moon.illumination}% illuminated</p>
-        <p class="type-label text-(--text-2)">
+        <p class="type-label text-(--text-1)">{moon.illumination}% illuminated</p>
+        <p class="type-label text-(--text-1)">
             {moon.nextName} in {moon.nextDays} day{moon.nextDays === 1 ? '' : 's'}
         </p>
     </div>

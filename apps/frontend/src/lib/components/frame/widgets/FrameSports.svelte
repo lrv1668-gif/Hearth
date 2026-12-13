@@ -72,7 +72,8 @@ game. A game in progress shows as "Playing now" with no score — the panel redr
                     {#if t.next && !t.live}
                         {@const tv = broadcastLabel(t.next, 1)}
                         <p class="type-label {fit} text-(--text-2)">
-                            Next {opponentLabel(t.next, t.team.id)} · {upcomingLabel(t.next.start, now)}{#if tv}&nbsp;· {tv}{/if}
+                            Next {opponentLabel(t.next, t.team.id)} ·
+                            <span class="text-(--text-1)">{upcomingLabel(t.next.start, now)}</span>{#if tv}&nbsp;· {tv}{/if}
                         </p>
                     {:else if !t.live && !t.last}
                         <p class="type-label truncate text-(--text-2)">No games scheduled.</p>

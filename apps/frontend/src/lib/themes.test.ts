@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FRAME_INKS, frameDataTheme, frameThemes } from './constants/frameThemes';
-import { nearestFill } from './frame/inks';
+import { nearestFill, PANEL_SECONDARY_CONTRAST, PANEL_TEXT_CONTRAST, panelContrast } from './frame/inks';
 import { customThemeFromTokens, customThemeTokens, DEFAULT_CUSTOM_THEME, rateTheme } from './frame/customTheme';
 
 // WCAG 2.x contrast. --text-2 carries readable secondary text (AA body, 4.5:1);
@@ -102,20 +102,18 @@ describe('frame palettes', () => {
         for (const key of LINE_TOKENS) if (tokens[key]) expect(INKS).toContain(tokens[key]);
     });
 
-    // Frame text is never smaller than 22px, so the large-text 3:1 floor applies to --text-2.
-    it.each(frameCss)('$id: text is legible on --bg', ({ tokens }) => {
-        expect(contrast(tokens['text-1'], tokens['bg'])).toBeGreaterThanOrEqual(7);
-        expect(contrast(tokens['text-2'], tokens['bg'])).toBeGreaterThanOrEqual(3);
+    // Judged as the panel prints the inks (panelContrast), not as a screen shows them:
+    // there blue on white is 4.2:1, not 6.2:1. --text-1 carries every value people read
+    // off the frame; --text-2 only words — labels, captions, descriptions — and icons.
+    it.each(frameCss)('$id: text is legible on the panel, on --bg and --surface', ({ tokens }) => {
+        for (const bg of ['bg', 'surface']) {
+            expect(panelContrast(tokens['text-1'], tokens[bg]), bg).toBeGreaterThanOrEqual(PANEL_TEXT_CONTRAST);
+            expect(panelContrast(tokens['text-2'], tokens[bg]), bg).toBeGreaterThanOrEqual(PANEL_SECONDARY_CONTRAST);
+        }
     });
 
-    // The forecast band sits on --surface, so its type must read there too.
     it.each(frameCss)('$id: --on-block is legible on --block', ({ tokens }) => {
         expect(contrast(tokens['on-block'], tokens['block'])).toBeGreaterThanOrEqual(4.5);
-    });
-
-    it.each(frameCss)('$id: text is legible on --surface', ({ tokens }) => {
-        expect(contrast(tokens['text-1'], tokens['surface'])).toBeGreaterThanOrEqual(7);
-        expect(contrast(tokens['text-2'], tokens['surface'])).toBeGreaterThanOrEqual(3);
     });
 });
 
