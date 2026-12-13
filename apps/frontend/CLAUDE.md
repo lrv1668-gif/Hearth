@@ -57,7 +57,7 @@ E-paper frame themes (`/frame?theme=`) are separate from the dashboard themes. D
 
 What the panel prints cleanly (inks, the two-ink mixes, contrast and grain) lives in `src/lib/frame/inks.ts`; the user-built Custom theme (`'custom'`, not in `frameThemes`) and its ratings in `src/lib/frame/customTheme.ts`. Change a rule there, not in the tests or the builder.
 
-Colours are limited to the six measured Spectra 6 inks plus two-ink mixes that don't speckle (`FRAME_FILLS` in `lib/frame/inks.ts`), and text/icon/line tokens must be pure inks, with text legible on both `--bg` and `--surface` — `themes.test.ts` enforces all of it. Never add a frame theme to `constants/themes.ts`. Frame blocks set the same tokens minus `color-scheme`, plus `--block`/`--on-block` (a pure ink for large solid shapes and the ink set on it, ≥4.5:1) and optional `--arc-night/day/golden/outline` for the Day Arc.
+Colours are limited to the six measured Spectra 6 inks plus two-ink mixes that don't speckle (`FRAME_FILLS` in `lib/frame/inks.ts`), and text/icon/line tokens must be pure inks, with text legible on both `--bg` and `--surface` as the panel prints it (`panelContrast` and the `PANEL_*_CONTRAST` floors in `lib/frame/inks.ts`) — `themes.test.ts` enforces all of it. On the frame, values people read off (temperatures, times, dates, percentages, counts) are `--text-1`; `--text-2` is for words and icons only. Never add a frame theme to `constants/themes.ts`. Frame blocks set the same tokens minus `color-scheme`, plus `--block`/`--on-block` (a pure ink for large solid shapes and the ink set on it, ≥4.5:1) and optional `--arc-night/day/golden/outline` for the Day Arc.
 
 ## Font themes
 

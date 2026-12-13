@@ -56,7 +56,7 @@ widget row. The theme is whatever the frame uses; a dark one such as Night suits
     </div>
     <div>
         <p class="type-hero font-(family-name:--display-family) leading-none font-medium italic">{moon.name}</p>
-        <p class="type-body mt-4 text-(--text-2)">
+        <p class="type-body mt-4">
             {moon.illumination}% illuminated · {moon.nextName} in {moon.nextDays} day{moon.nextDays === 1 ? '' : 's'}
         </p>
     </div>

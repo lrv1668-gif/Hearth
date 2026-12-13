@@ -410,6 +410,11 @@
    Rules for dither-friendly colour:
    - Text, icons and thin lines use a pure ink (exact match → no dither). Red
      is only 2.9:1 on white, so it is for marks, fills and large numerals.
+   - Type is judged as the panel prints it (PANEL_INKS in lib/frame/inks.ts),
+     where white is a mid grey and the colours dark and dull: --text-1 ≥ 6:1,
+     --text-2 ≥ 4:1 on --bg and --surface. Blue passes on light paper (4.2:1);
+     green, and any colour on black but yellow, don't. Values people read off
+     the frame (temperatures, times, amounts) are --text-1, never --text-2.
    - Fills may be a mix of two inks close in lightness (white+yellow,
      yellow+red), which dither into an even texture. Mixes of far-apart inks
      (white+black grey, white+blue) dither into visible speckle — avoid them.
@@ -472,14 +477,14 @@
 }
 
 [data-theme='epaper-garden'] {
-    /* Garden — green ink on paper, butter and amber fills. Green is 3.8:1 on
-       white: fine at frame sizes (≥22px), too light for dashboard body text. */
+    /* Garden — green ink on paper, butter and amber fills. Green prints at only
+       3:1 on white, so it carries rules, blocks and marks; all type is black. */
     --bg: #ffffff;
     --surface: #fffedb;
     --surface-hi: #fffeb6;
     --border: #5a8d6c;
     --text-1: #000000;
-    --text-2: #5a8d6c;
+    --text-2: #000000;
     --text-3: #5a8d6c;
     --text-4: #5a8d6c;
     --done: #5a8d6c;
@@ -683,14 +688,15 @@
 }
 
 [data-theme='epaper-ember'] {
-    /* Ember — dark and warm, for moody rooms: yellow and red type on black, no
-       fills (no dark warm mix has been shown to dither evenly yet). */
+    /* Ember — dark and warm, for moody rooms: yellow type on black with red
+       rules, blocks and marks (red prints too dark on black for type), no fills
+       (no dark warm mix has been shown to dither evenly yet). */
     --bg: #000000;
     --surface: #000000;
     --surface-hi: #000000;
     --border: #f16f74;
     --text-1: #ffff6e;
-    --text-2: #f16f74;
+    --text-2: #ffff6e;
     --text-3: #f16f74;
     --text-4: #f16f74;
     --done: #5a8d6c;
@@ -706,14 +712,14 @@
 }
 
 [data-theme='epaper-moss'] {
-    /* Moss — dark: white and green type on black, green blocks, a yellow sun for
-       "now"; no fills. */
+    /* Moss — dark: white type on black, green rules and blocks (green prints too
+       dark on black for type), a yellow sun for "now"; no fills. */
     --bg: #000000;
     --surface: #000000;
     --surface-hi: #000000;
     --border: #5a8d6c;
     --text-1: #ffffff;
-    --text-2: #5a8d6c;
+    --text-2: #ffffff;
     --text-3: #5a8d6c;
     --text-4: #5a8d6c;
     --done: #5a8d6c;

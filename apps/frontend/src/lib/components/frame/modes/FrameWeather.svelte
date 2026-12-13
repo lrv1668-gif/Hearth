@@ -100,7 +100,7 @@ week a day per row.
                         {current.description}
                     </p>
                     {#each summary as line (line)}
-                        <p class="type-body mt-2 leading-snug text-(--text-2)">{line}</p>
+                        <p class="type-body mt-2 leading-snug">{line}</p>
                     {/each}
                 </div>
             </section>
@@ -176,7 +176,7 @@ week a day per row.
                                 <span class="font-semibold">{hourLabel(label.hour, i === 0)}</span>
                             </span>
                             {#if label.rain !== null}
-                                <span class="whitespace-nowrap text-(--text-2)">{label.rain}% rain</span>
+                                <span class="whitespace-nowrap">{label.rain}% rain</span>
                             {/if}
                         </div>
                     {/each}

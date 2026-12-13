@@ -57,7 +57,7 @@ list in columns. The free columns show the ribbon alone (DayArcWidget).
                 <ul class="gap-x-[1.5em]" style:columns style:column-fill="balance">
                     {#each moments as m (`${m.at.getTime()}:${m.title}`)}
                         <li class="flex break-inside-avoid items-baseline gap-[0.6em] pb-[0.35em]">
-                            <span class="type-label w-[5.2em] shrink-0 text-right text-(--text-2) tabular-nums">
+                            <span class="type-label w-[5.2em] shrink-0 text-right tabular-nums">
                                 {clock(m.at)}
                             </span>
                             <span

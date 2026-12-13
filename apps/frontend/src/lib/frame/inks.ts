@@ -96,6 +96,42 @@ export function nearestFill(hex: string): { fill: FrameFill; distance: number } 
     return best;
 }
 
+/** How the inks look on the reflective panel, without white balance — inky's
+ *  SATURATED_PALETTE, the renderer's PAPER_INKS (apps/renderer/dither.mjs). Paper "white"
+ *  is a mid grey there and every coloured ink is dark and dull, so colour pairs that
+ *  look crisp on a screen print far softer. */
+export const PANEL_INKS = ['#000000', '#a1a4a5', '#d0be47', '#9c484b', '#3d3b5e', '#3a5b46'] as const;
+
+/** Contrast floors for frame type, judged on the panel (panelContrast): reading type
+ *  (--text-1) and secondary type (--text-2). Black on white prints at 8.4:1. */
+export const PANEL_TEXT_CONTRAST = 6;
+export const PANEL_SECONDARY_CONTRAST = 4;
+
+/** What a printable colour (an ink or a two-ink mix, within 2 per channel) looks like
+ *  on the panel: the same ink, or the same mix of the panel's inks. */
+export function panelHex(hex: string): string {
+    const c = rgb(hex);
+    const inks: readonly string[] = FRAME_INKS;
+    const i = inks.indexOf(hex);
+    if (i >= 0) return PANEL_INKS[i];
+    for (let a = 0; a < inks.length; a++) {
+        for (let b = a + 1; b < inks.length; b++) {
+            for (const t of MIX_STEPS) {
+                const m = rgb(mixHex(inks[a], inks[b], t));
+                if (Math.hypot(m[0] - c[0], m[1] - c[1], m[2] - c[2]) <= 2) {
+                    return mixHex(PANEL_INKS[a], PANEL_INKS[b], t);
+                }
+            }
+        }
+    }
+    throw new Error(`${hex} is not a colour the panel prints`);
+}
+
+/** WCAG contrast between two printable colours as the panel shows them. */
+export function panelContrast(a: string, b: string): number {
+    return contrast(panelHex(a), panelHex(b));
+}
+
 export function fillFor(hex: string): FrameFill | undefined {
     return FRAME_FILLS.find((f) => f.hex === hex);
 }

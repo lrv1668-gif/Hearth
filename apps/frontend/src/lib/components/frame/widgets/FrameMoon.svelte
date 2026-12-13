@@ -42,8 +42,8 @@ wider than tall; left out of a tall M slot). The lit side is the solid
             >
                 {moon.name}
             </p>
-            <p class="type-body mt-3 text-(--text-2)">{moon.illumination}% illuminated</p>
-            <p class="type-body text-(--text-2)">
+            <p class="type-body mt-3">{moon.illumination}% illuminated</p>
+            <p class="type-body">
                 {moon.nextName} in {moon.nextDays} day{moon.nextDays === 1 ? '' : 's'}
             </p>
         </div>
@@ -55,7 +55,7 @@ wider than tall; left out of a tall M slot). The lit side is the solid
                     <span class="type-body h-[2.2em] w-[2.2em] shrink-0">{@render disc(p.phase)}</span>
                     <span class="min-w-0">
                         <span class="type-label block truncate font-semibold">{p.name}</span>
-                        <span class="type-label block truncate text-(--text-2)">{shortDate(p.date)}</span>
+                        <span class="type-label block truncate">{shortDate(p.date)}</span>
                     </span>
                 </li>
             {/each}

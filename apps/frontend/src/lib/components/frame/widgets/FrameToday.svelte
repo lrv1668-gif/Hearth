@@ -34,7 +34,7 @@
                 </span>
                 {#if task.due_time}
                     <span class="min-w-6 flex-1 -translate-y-2 border-b-3 border-dotted border-(--border)"></span>
-                    <span class="{large ? 'type-body' : 'type-label'} text-(--text-2)">
+                    <span class={large ? 'type-body' : 'type-label'}>
                         {formatTime(task.due_time)}
                     </span>
                 {/if}

@@ -55,6 +55,8 @@ jobs:
             frontend:
               - *workflow
               - apps/frontend/**
+              # inks.test.ts checks its panel inks against the renderer's
+              - apps/renderer/dither.mjs
             renderer:
               - *workflow
               - apps/renderer/**

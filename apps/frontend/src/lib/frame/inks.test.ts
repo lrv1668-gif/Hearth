@@ -1,6 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FRAME_INKS } from '#lib/constants/frameThemes.ts';
-import { contrast, FRAME_FILLS, grainOf, mixHex, nearestFill } from './inks.ts';
+import {
+    contrast,
+    FRAME_FILLS,
+    grainOf,
+    mixHex,
+    nearestFill,
+    PANEL_INKS,
+    PANEL_SECONDARY_CONTRAST,
+    panelContrast,
+    panelHex,
+} from './inks.ts';
 
 const [black, white, yellow, red, blue, green] = FRAME_INKS;
 
@@ -48,5 +59,36 @@ describe('contrast', () => {
     it('matches WCAG', () => {
         expect(contrast(black, white)).toBeCloseTo(21, 0);
         expect(contrast(red, white)).toBeCloseTo(2.9, 1);
+    });
+});
+
+describe('panelHex', () => {
+    it('maps an ink to how the panel prints it', () => {
+        expect(panelHex(white)).toBe('#a1a4a5');
+        expect(panelHex(blue)).toBe('#3d3b5e');
+    });
+
+    it('maps a mix to the same mix of the panel’s inks, allowing hand-rounded hexes', () => {
+        expect(panelHex('#fffedb')).toBe(mixHex(PANEL_INKS[1], PANEL_INKS[2], 0.25));
+        expect(panelHex('#2f2e49')).toBe(mixHex(PANEL_INKS[0], PANEL_INKS[4], 0.5));
+    });
+
+    it('refuses a colour the panel doesn’t print', () => {
+        expect(() => panelHex('#123456')).toThrow();
+    });
+
+    it('matches the renderer’s PAPER_INKS', () => {
+        const dither = readFileSync(new URL('../../../../renderer/dither.mjs', import.meta.url), 'utf8');
+        const paper = dither.match(/export const PAPER_INKS = \[([^\]]*)\]/)![1].match(/#[0-9a-f]{6}/gi);
+        expect(paper).toEqual([...PANEL_INKS]);
+    });
+});
+
+describe('panelContrast', () => {
+    it('is softer than screen contrast for coloured type', () => {
+        expect(panelContrast(black, white)).toBeCloseTo(8.37, 1);
+        expect(panelContrast(blue, white)).toBeLessThan(contrast(blue, white));
+        expect(panelContrast(blue, white)).toBeGreaterThanOrEqual(PANEL_SECONDARY_CONTRAST);
+        expect(panelContrast(green, black)).toBeLessThan(PANEL_SECONDARY_CONTRAST);
     });
 });
