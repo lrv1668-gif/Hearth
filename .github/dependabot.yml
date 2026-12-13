@@ -66,6 +66,12 @@ updates:
       nuget-minor-patch:
         update-types: ["minor", "patch"]
 
+  # The SDK pinned in global.json, which CI's setup-dotnet installs
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
   # Docker base images — apps/services/Dockerfile is shared by every backend service.
   # The renderer's Playwright image is bumped by hand with its npm package (above).
   - package-ecosystem: "docker"
