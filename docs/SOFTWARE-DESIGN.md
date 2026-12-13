@@ -272,7 +272,7 @@ Each domain is a small, self-contained **ASP.NET Core (.NET 11) Minimal API** se
 | `tasks`    | 8081 | Implemented | Task CRUD with due dates, recurrence, and countdown events           |
 | `weather`  | 8082 | Implemented | Polls Open-Meteo, caches current + forecast                          |
 | `spotify`  | 8083 | Implemented | Spotify OAuth + now-playing                                          |
-| `photos`   | 8084 | Implemented | Fetches Unsplash photos, caches batch for 24 hours (in memory)                 |
+| `photos`   | 8084 | Implemented | Fetches Unsplash photos and public-domain museum art (Art Institute of Chicago, Cleveland Museum of Art), caches batches for 24 hours (in memory); museum images kept on disk |
 | `rss`      | 8085 | Implemented | Fetches RSS/Atom feed articles, caches for 30 minutes; the frame's hourly Headlines |
 | `quote`    | 8086 | Implemented | Fetches daily quote from ZenQuotes, caches until next day            |
 | `history`  | 8095 | Implemented | Wikipedia's "On this day" events for the household's date, cached until local midnight |
@@ -511,14 +511,15 @@ The frame's Last Played card (`FrameLastPlayed.svelte`, frame-only) reads `/spot
 
 ## Photos Service
 
-The `photos` service fetches portrait or landscape photos from the [Unsplash API](https://unsplash.com/developers) and caches a batch of 20 in memory (FusionCache) for 24 hours — memory-only, so a restart refetches. The frontend `/ambient` route rotates through these photos at a user-configured cadence.
+The `photos` service fetches portrait or landscape photos from the [Unsplash API](https://unsplash.com/developers) and caches a batch of 20 in memory (FusionCache) for 24 hours — memory-only, so a restart refetches. It also serves public-domain paintings and prints from two museums' open-access APIs (source `art`, no key — see "Museum art" below). The frontend `/ambient` route rotates through these photos at a user-configured cadence.
 
 ### Endpoints
 
 | Method   | Path                    | Description                                                                                  |
 | -------- | ------------------------ | ----------------------------------------------------------------------------------------------|
 | `GET`    | `/photos/random`        | Returns one random `PhotoResponse` from cache; refetches if cache is stale or query changed. `exclude=<id,…>` (most recent last) skips those while others are left, then any but the last |
-| `GET`    | `/photos/sources`       | Returns the list of available photo source names                                             |
+| `GET`    | `/photos/sources`       | Returns the list of available photo source names (`unsplash`, `art`, `local`)                 |
+| `GET`    | `/photos/art/{id}.webp` | A museum work's image (`ArtImageCache`): fetched from the museum on first ask, shrunk to at most 2560 px WebP and kept under `DATA_PATH/art`; `404` for an id that isn't a known museum's, `502` when the museum can't supply it |
 | `GET`    | `/photos/uploads`       | Returns the list of user-uploaded photos                                                      |
 | `POST`   | `/photos/uploads`       | Uploads a photo (multipart/form-data; max 200 MB a request, 25 MB and 40 megapixels decoded a file — a PNG or WebP claiming more is refused before it's decoded, and a batch's files decode one at a time, so an upload can't exhaust a Raspberry Pi's memory). Stored upright (EXIF orientation applied) as WebP, at most 2560 px plus a 400 px thumb |
 | `DELETE` | `/photos/uploads/{id}`  | Deletes a user-uploaded photo by ID (and drops it from every group)                           |
@@ -529,7 +530,16 @@ The `photos` service fetches portrait or landscape photos from the [Unsplash API
 
 Photo groups are named sets of uploads ("Winter", "Family", …) that Settings → Frame's Photo mode picker (`PhotoModePicker.svelte`) uses to pick several photos in one tap. They're kept in `groups.json` beside `captions.json` under `DATA_PATH` (`PhotoGroupStore`); both files are written atomically (`JsonFile`), and one that can't be read is set aside as `<name>.bad` rather than stopping the service. Picking a group copies its photos into the frame settings' `photo_ids`; the picker also picks one photo at a time or several (shift-click adds a run), with select all/none.
 
-Query param `query` (default: `nature`) is forwarded to the Unsplash random photo endpoint. The cache is keyed by query — changing categories busts the cache.
+Query param `query` (default: `nature`) is forwarded to the Unsplash random photo endpoint. The cache is keyed by query — changing categories busts the cache. For `source=art`, `query` is instead a comma-separated list of art category ids.
+
+### Museum art
+
+`source=art` (`Art/ArtPhotoSource`) draws public-domain works from the [Art Institute of Chicago API](https://api.artic.edu/docs/) (`ArtInstituteProvider`: Elasticsearch search over title and subject/term/style tags, `is_public_domain`, a classification filter; it sends an `AIC-User-Agent` header naming Hearth, as the institute asks) and the [Cleveland Museum of Art Open Access API](https://openaccess-api.clevelandart.org/) (`ClevelandProvider`: `q`, `type`, `cc0`, `has_image`). Both need no key, and their data and images are CC0.
+
+- **Categories** (`ArtCategories`, mirrored by the frontend's `ART_CATEGORIES` in `constants/photos.ts` and checked by `ArtCategoriesTests`): landscapes, seascapes, still life, flowers, portraits, impressionism, cityscapes and Japanese prints — each a set of search words, an AIC classification and a Cleveland object type. A pick draws one of the asked-for categories at random (landscapes when none is known).
+- **Batch:** per category and orientation (`art:<category>:<orientation>`), each museum's results from a random page (AIC pages of 100, kept under its 10,000-result offset; Cleveland a random `skip`), kept to the works whose shape suits the panel (`Fits`: the long side 1.1–1.8× the short, the panel's way round — so a cover crop loses little and no portrait painting is cut off at the chin), shuffled and cut to 60. Cached 24 hours with a 7-day fail-safe, like Unsplash; a museum that can't be reached is left out of the batch, and only when neither answers does the fetch fail.
+- **Response:** `url` is `/photos/art/<id>.webp` and `source` is `art`; the credit is `title` (shortened by `ArtText.ShortTitle`: no series or parentheticals, at most 60 characters), `artist` (the name alone), `date`, `museum` and `source_link` (the work's page there). Unsplash's fields stay null.
+- **Images** (`ArtImageCache`): the id is the museum's prefix and image key — `aic-<IIIF image id>`, `cma-<accession number>` — so the image URL (AIC's IIIF server at 1686 px wide, else 843; Cleveland's print JPEG, else web) is rebuilt from the id alone, on a host fixed in code, and only ids matching that shape reach a path or a URL. The image is fetched on first ask (one fetch per id however many wait; the pick starts it in the background so it's usually ready), decoded under the same one-at-a-time gate as uploads (`ImageCodec.Gate`), shrunk to at most 2560 px WebP and kept under `DATA_PATH/art`, with the 200 most recently used kept. Serving them same-origin keeps `/frame`'s photo URL check unchanged, lets the Ambient plate's ink picker read their pixels, and spares the Pi the museums' 3400 px originals.
 
 ### Response shape
 
@@ -562,19 +572,19 @@ Stored in `apps/services/Photos/.env`:
 | `UNSPLASH_ACCESS_KEY`   | Yes      | Unsplash API access key (free tier: 50 req/hr)    |
 | `LATITUDE`              | No       | Fallback decimal latitude, for the hemisphere, when none is saved in Settings → Home |
 | `DISPLAY_URL`           | No       | The Display service, for the saved home location (`http://display:8090` in Compose) |
-| `DATA_PATH`             | No       | Where uploads, `captions.json` and `groups.json` live (default: `/data`) |
+| `DATA_PATH`             | No       | Where uploads, `captions.json`, `groups.json` and the museum images (`art/`) live (default: `/data`) |
 | `ASPNETCORE_HTTP_PORTS` | —        | Set to `8084` in Docker                            |
 
 ### Frontend integration
 
-Ambient photos are chosen once for every display: the **photo source** (Unsplash, your uploads, or both) and **categories** live in the shared frame settings (`FrameSettingsStore` → Display service), set in Settings → Photos. The frame's Ambient mode picks with them in the Display service (`FramePhotos`), the browser `/ambient` slideshow through `lib/photos.ts` — the same rules in both (`resolveSource` — "both" is an even split between the uploads and Unsplash, however many uploads there are (Unsplash when there are none); `photoQuery` — categories joined into the `query` param, `nature` when none; `uploadToPhoto`).
+Ambient photos are chosen once for every display: the **photo sources** (any of Unsplash, museum art and your uploads — `photo_sources`) and their **categories** (`photo_categories` for Unsplash, `art_categories` for art) live in the shared frame settings (`FrameSettingsStore` → Display service), set in Settings → Photos. Settings saved before sources could be several keep the single `photo_source` (`unsplash`, `local` or `both`), which `FrameSettings.Sources` reads while `photo_sources` is empty ("both" as the uploads and Unsplash); the frontend still writes it for an older Display. The frame's Ambient mode picks with them in the Display service (`FramePhotos`), the browser `/ambient` slideshow through `lib/photos.ts` — the same rules in both (`resolveSource` — an even split between the ticked sources, however many uploads there are, leaving the uploads out when there are none; `photoQuery` — categories joined into the `query` param, `nature` when none; `artQuery` — art categories, `landscapes` when none; `uploadToPhoto`).
 
 `/ambient` (`routes/ambient/+page.svelte`) loads the shared settings, opens on the frame's current Ambient photo (`GET /display/photo?mode=ambient`, so it starts on the picture the panel shows; its own pick if Display has none), then fetches a new photo on each cadence interval (shuffling through uploads for "My photos"). Its playback stays per browser in `SettingsStore`:
 
 - **`cadenceSeconds`** / **`nightCadenceSeconds`** — interval between photo advances (2m … 2hr), optionally slower 10pm–6am
 - **`ambientMotion`** — slow Ken Burns pan/zoom
 
-The Unsplash photographer credit is always shown (Unsplash's API guidelines require it); an upload shows its caption instead. The frame's photo is held by the Display service (`FramePhotos`, see "Panel render"), so the panel, Settings' preview and `/frame` in a browser show the same one; none of them picks its own.
+The Unsplash photographer credit is always shown (Unsplash's API guidelines require it); a museum work shows its artist, title, date and museum (`photoCredit` in `lib/photos.ts`, linked to the work's page in `/ambient`; on Ambient's plate the short form without the museum, capped at 60% of the panel's width with an ellipsis, since a long title would otherwise run off a portrait panel — art is public domain, so it may be cut, unlike Unsplash's credit); an upload shows its caption. The frame's photo is held by the Display service (`FramePhotos`, see "Panel render"), so the panel, Settings' preview and `/frame` in a browser show the same one; none of them picks its own.
 
 Photos transition with a 1.5-second crossfade. Clicking anywhere or pressing any key exits back to `/`.
 

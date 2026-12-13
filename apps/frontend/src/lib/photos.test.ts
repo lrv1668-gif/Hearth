@@ -7,6 +7,8 @@ import {
     photoAlt,
     photoUsage,
     photoQuery,
+    artQuery,
+    photoCredit,
     pickPhotoIn,
     toggleGroup,
     resolveSource,
@@ -31,19 +33,75 @@ describe('photoAlt', () => {
 
 describe('resolveSource', () => {
     it('passes single sources through', () => {
-        expect(resolveSource('unsplash', 5)).toBe('unsplash');
-        expect(resolveSource('local', 0)).toBe('local');
+        expect(resolveSource(['unsplash'], 5)).toBe('unsplash');
+        expect(resolveSource(['art'], 0)).toBe('art');
+        expect(resolveSource(['local'], 0)).toBe('local');
     });
 
-    it('splits "both" evenly however many uploads there are', () => {
-        expect(resolveSource('both', 5, 0.49)).toBe('local');
-        expect(resolveSource('both', 5, 0.51)).toBe('unsplash');
-        expect(resolveSource('both', 200, 0.49)).toBe('local');
-        expect(resolveSource('both', 200, 0.51)).toBe('unsplash');
+    it('splits evenly between the ticked sources however many uploads there are', () => {
+        expect(resolveSource(['local', 'unsplash'], 5, 0.49)).toBe('local');
+        expect(resolveSource(['local', 'unsplash'], 5, 0.51)).toBe('unsplash');
+        expect(resolveSource(['local', 'unsplash'], 200, 0.49)).toBe('local');
+        expect(resolveSource(['unsplash', 'art', 'local'], 3, 0.2)).toBe('unsplash');
+        expect(resolveSource(['unsplash', 'art', 'local'], 3, 0.5)).toBe('art');
+        expect(resolveSource(['unsplash', 'art', 'local'], 3, 0.9)).toBe('local');
     });
 
-    it('uses Unsplash for "both" when there are no uploads', () => {
-        expect(resolveSource('both', 0, 0)).toBe('unsplash');
+    it('leaves the uploads out when there are none', () => {
+        expect(resolveSource(['local', 'unsplash'], 0, 0)).toBe('unsplash');
+        expect(resolveSource(['art', 'local'], 0, 0.99)).toBe('art');
+    });
+});
+
+describe('artQuery', () => {
+    it('joins categories, falling back to landscapes', () => {
+        expect(artQuery(['seascapes', 'flowers'])).toBe('seascapes,flowers');
+        expect(artQuery([])).toBe('landscapes');
+    });
+});
+
+describe('photoCredit', () => {
+    const base = {
+        id: 'x',
+        url: '/x',
+        thumb_url: null,
+        description: null,
+        photographer_name: null,
+        unsplash_link: null,
+    };
+
+    it('credits a museum work by artist, title and date, and museum', () => {
+        expect(
+            photoCredit({
+                ...base,
+                source: 'art',
+                title: 'Water Lilies',
+                artist: 'Claude Monet',
+                date: '1906',
+                museum: 'Art Institute of Chicago',
+            })
+        ).toBe('Claude Monet · Water Lilies, 1906 · Art Institute of Chicago');
+    });
+
+    it('leaves the museum to the full credit when short', () => {
+        expect(
+            photoCredit(
+                { ...base, source: 'art', title: 'Water Lilies', artist: 'Claude Monet', date: '1906', museum: 'AIC' },
+                { short: true }
+            )
+        ).toBe('Claude Monet · Water Lilies, 1906');
+    });
+
+    it('leaves out what a museum work lacks', () => {
+        expect(photoCredit({ ...base, source: 'art', title: 'Landscape', museum: 'Cleveland Museum of Art' })).toBe(
+            'Landscape · Cleveland Museum of Art'
+        );
+    });
+
+    it('credits Unsplash’s photographer, and an upload by its caption', () => {
+        expect(photoCredit({ ...base, source: 'unsplash', photographer_name: 'Ana' })).toBe('Photo: Ana / Unsplash');
+        expect(photoCredit({ ...base, source: 'local', description: 'Lake' })).toBe('Lake');
+        expect(photoCredit(null)).toBeNull();
     });
 });
 

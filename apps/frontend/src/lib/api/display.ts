@@ -59,9 +59,13 @@ export interface FrameSettings {
     slots: string[];
     /** Where Ambient mode's info card sits. */
     ambient_position: AmbientPosition;
-    /** Ambient photos (frame and the /ambient slideshow): "unsplash", "local", "both", … */
+    /** Ambient photos as one choice ("unsplash", "local", "both") — read only when photo_sources is empty. */
     photo_source: string;
     photo_categories: string[];
+    /** Ambient photos (frame and the /ambient slideshow): the sources ticked, drawn from evenly. */
+    photo_sources?: string[];
+    /** Museum art categories (constants/photos.ts ART_CATEGORIES), while "art" is ticked. */
+    art_categories?: string[];
     /** Photo mode's uploads — one pins it, several make an album — and how much card it keeps. */
     photo_ids: string[];
     photo_card: PhotoCard;

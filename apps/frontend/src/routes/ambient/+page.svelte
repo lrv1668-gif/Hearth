@@ -5,7 +5,7 @@
     import { api, type Photo, type UploadedPhoto } from '#lib/api.ts';
     import { settings } from '#lib/stores/SettingsStore.svelte.ts';
     import { frameSettings, loadFrameSettings } from '#lib/stores/FrameSettingsStore.svelte.ts';
-    import { photoQuery, resolveSource, uploadToPhoto } from '#lib/photos.ts';
+    import { artQuery, photoCredit, photoQuery, resolveSource, uploadToPhoto } from '#lib/photos.ts';
     import { settingsHref } from '#lib/constants/settingsSections.ts';
     import { MediaQuery } from 'svelte/reactivity';
     import Spinner from '#lib/components/ui/Spinner.svelte';
@@ -67,10 +67,10 @@
         // Source and categories are the shared Ambient choices (FrameSettingsStore);
         // cadence and motion stay this browser's own. The first photo is the frame's own
         // (framePhoto); from there the slideshow cycles on its own cadence.
-        const source = resolveSource(frameSettings.photoSource, localQueue.length);
+        const source = resolveSource(frameSettings.photoSources, localQueue.length);
         if (source === 'local') return nextLocalPhoto();
         return api.photos.random(
-            photoQuery(frameSettings.photoCategories),
+            source === 'art' ? artQuery(frameSettings.artCategories) : photoQuery(frameSettings.photoCategories),
             isPortrait.current ? 'portrait' : 'landscape',
             source
         );
@@ -132,10 +132,10 @@
     onMount(async () => {
         await loadFrameSettings();
         if (stopped) return;
-        if (frameSettings.photoSource === 'local' || frameSettings.photoSource === 'both') {
+        if (frameSettings.photoSources.includes('local')) {
             const uploads = (await api.photos.list()) ?? [];
             if (stopped) return;
-            if (uploads.length === 0 && frameSettings.photoSource === 'local') {
+            if (uploads.length === 0 && frameSettings.photoSources.every((s) => s === 'local')) {
                 goto(settingsHref('photos'));
                 return;
             }
@@ -209,6 +209,23 @@
                     {photo.photographer_name}
                 </a>
                 on Unsplash
+            </p>
+        {:else if photo.source === 'art' && photoCredit(photo)}
+            <!-- A museum work: the artist, title, date and museum, linked to its page there -->
+            <p class="ambient-credit type-caption absolute bottom-5 left-6 max-w-[60%] text-white/75">
+                {#if photo.source_link}
+                    <a
+                        href={photo.source_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onclick={(e) => e.stopPropagation()}
+                        class="underline decoration-white/40 underline-offset-2 transition-colors hover:text-white"
+                    >
+                        {photoCredit(photo)}
+                    </a>
+                {:else}
+                    {photoCredit(photo)}
+                {/if}
             </p>
         {:else if showCaption}
             <p class="ambient-credit type-caption absolute bottom-5 left-6 max-w-[60%] text-white/75">

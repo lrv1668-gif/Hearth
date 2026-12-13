@@ -1,23 +1,14 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using SkiaSharp;
 
 namespace Photos;
 
-public sealed class UploadStore : IDisposable
+public sealed class UploadStore
 {
     private static readonly HashSet<string> AllowedExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
 
-    private const int FullMaxDim  = 2560;
     private const int ThumbMaxDim = 400;
-    private const int WebpQuality = 85;
-    /// <summary>
-    /// The most pixels an upload may decode to (~160 MB as RGBA). A JPEG decodes scaled down,
-    /// so only a huge one hits this; a PNG or WebP decodes at full size, and a small file can
-    /// claim enormous dimensions — enough to exhaust a Raspberry Pi's memory.
-    /// </summary>
-    public const long MaxDecodedPixels = 40_000_000;
 
     private readonly string _uploadsDir;
     private readonly string _captionsPath;
@@ -28,8 +19,6 @@ public sealed class UploadStore : IDisposable
     private readonly ConcurrentDictionary<string, byte> _saving = new();
     // A caption edit and a delete of the same photo don't interleave (a delete would come back)
     private readonly Lock _editLock = new();
-    // One upload decodes at a time: a batch's full-size bitmaps at once could exhaust a Pi's memory
-    private readonly SemaphoreSlim _decodeGate = new(1, 1);
 
     public UploadStore(IConfiguration config, ILogger<UploadStore> logger)
     {
@@ -55,14 +44,15 @@ public sealed class UploadStore : IDisposable
 
     public async Task<UploadedPhoto?> SaveAsync(IFormFile file)
     {
-        await _decodeGate.WaitAsync();
+        // One image decodes at a time (uploads and museum art alike): see ImageCodec.Gate
+        await ImageCodec.Gate.WaitAsync();
         try
         {
             return await SaveOneAsync(file);
         }
         finally
         {
-            _decodeGate.Release();
+            ImageCodec.Gate.Release();
         }
     }
 
@@ -81,12 +71,12 @@ public sealed class UploadStore : IDisposable
 
         try
         {
-            using var bitmap = Decode(bytes)
+            using var bitmap = ImageCodec.Decode(bytes)
                 ?? throw new InvalidDataException("File could not be decoded as an image.");
             try
             {
-                await SaveResizedAsync(bitmap, id, FullMaxDim,  $"{id}.webp");
-                await SaveResizedAsync(bitmap, id, ThumbMaxDim, $"{id}_thumb.webp");
+                await ImageCodec.SaveResizedAsync(bitmap, ImageCodec.FullMaxDim, Path.Combine(_uploadsDir, $"{id}.webp"));
+                await ImageCodec.SaveResizedAsync(bitmap, ThumbMaxDim, Path.Combine(_uploadsDir, $"{id}_thumb.webp"));
             }
             catch
             {
@@ -105,8 +95,6 @@ public sealed class UploadStore : IDisposable
             _saving.TryRemove(id, out _);
         }
     }
-
-    public void Dispose() => _decodeGate.Dispose();
 
     public IReadOnlyCollection<UploadedPhoto> List() => _index.Values.ToList();
 
@@ -153,109 +141,6 @@ public sealed class UploadStore : IDisposable
     }
 
     public string GetFilePath(string filename) => Path.Combine(_uploadsDir, filename);
-
-    private async Task SaveResizedAsync(SKBitmap src, string id, int maxDim, string filename)
-    {
-        var (w, h) = Scale(src.Width, src.Height, maxDim);
-        using var resized = src.Resize(new SKImageInfo(w, h), SKSamplingOptions.Default);
-        using var image   = SKImage.FromBitmap(resized);
-        using var data    = image.Encode(SKEncodedImageFormat.Webp, WebpQuality);
-        await File.WriteAllBytesAsync(Path.Combine(_uploadsDir, filename), data.ToArray());
-    }
-
-    /// <summary>
-    /// Decodes upright and no bigger than it needs to be: JPEGs decode at the smallest size
-    /// that still covers <see cref="FullMaxDim"/> (a 48 MP photo is ~190 MB at full size),
-    /// and the EXIF orientation is applied — the WebP re-encode drops it, so a phone's
-    /// portrait shot would otherwise be stored on its side. Throws <see cref="InvalidDataException"/>
-    /// past <see cref="MaxDecodedPixels"/>.
-    /// </summary>
-    private static SKBitmap? Decode(byte[] bytes)
-    {
-        using var data = SKData.CreateCopy(bytes);
-        using var codec = SKCodec.Create(data);
-        if (codec is null) return null;
-
-        var size = DecodeSize(codec);
-        if ((long)size.Width * size.Height > MaxDecodedPixels)
-            throw new InvalidDataException(
-                $"Image is too large ({codec.Info.Width}×{codec.Info.Height}); the limit is {MaxDecodedPixels / 1_000_000} megapixels.");
-        var decoded = SKBitmap.Decode(codec, codec.Info.WithSize(size.Width, size.Height));
-        if (decoded is null) return null;
-
-        var upright = Orient(decoded, codec.EncodedOrigin);
-        if (!ReferenceEquals(upright, decoded)) decoded.Dispose();
-        return upright;
-    }
-
-    /// <summary>
-    /// The smallest size the codec can decode to (eighths, for JPEG) that still covers
-    /// <see cref="FullMaxDim"/>; the resize to the stored sizes happens after.
-    /// </summary>
-    private static SKSizeI DecodeSize(SKCodec codec)
-    {
-        var target = Math.Min(FullMaxDim, Math.Max(codec.Info.Width, codec.Info.Height));
-        for (var eighths = 1; eighths < 8; eighths++)
-        {
-            var size = codec.GetScaledDimensions(eighths / 8f);
-            if (Math.Max(size.Width, size.Height) >= target) return size;
-        }
-        return codec.Info.Size;
-    }
-
-    /// <summary><paramref name="src"/> turned upright for its EXIF origin (itself when already upright).</summary>
-    private static SKBitmap Orient(SKBitmap src, SKEncodedOrigin origin)
-    {
-        if (origin is SKEncodedOrigin.TopLeft) return src;
-
-        var sideways = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
-            or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
-        var (w, h) = sideways ? (src.Height, src.Width) : (src.Width, src.Height);
-        var dst = new SKBitmap(new SKImageInfo(w, h, src.ColorType, src.AlphaType, src.ColorSpace));
-        using var canvas = new SKCanvas(dst);
-        // Canvas transforms apply last-first to the source pixels
-        switch (origin)
-        {
-            case SKEncodedOrigin.TopRight: // mirrored
-                canvas.Translate(w, 0);
-                canvas.Scale(-1, 1);
-                break;
-            case SKEncodedOrigin.BottomRight: // upside down
-                canvas.Translate(w, h);
-                canvas.RotateDegrees(180);
-                break;
-            case SKEncodedOrigin.BottomLeft: // mirrored upside down
-                canvas.Translate(0, h);
-                canvas.Scale(1, -1);
-                break;
-            case SKEncodedOrigin.LeftTop: // transposed
-                canvas.RotateDegrees(90);
-                canvas.Scale(1, -1);
-                break;
-            case SKEncodedOrigin.RightTop: // needs a quarter turn clockwise
-                canvas.Translate(w, 0);
-                canvas.RotateDegrees(90);
-                break;
-            case SKEncodedOrigin.RightBottom: // transverse
-                canvas.Translate(w, h);
-                canvas.RotateDegrees(90);
-                canvas.Scale(-1, 1);
-                break;
-            case SKEncodedOrigin.LeftBottom: // needs a quarter turn anticlockwise
-                canvas.Translate(0, h);
-                canvas.RotateDegrees(-90);
-                break;
-        }
-        canvas.DrawBitmap(src, 0, 0, SKSamplingOptions.Default);
-        return dst;
-    }
-
-    private static (int w, int h) Scale(int origW, int origH, int maxDim)
-    {
-        if (origW <= maxDim && origH <= maxDim) return (origW, origH);
-        var scale = Math.Min((float)maxDim / origW, (float)maxDim / origH);
-        return ((int)(origW * scale), (int)(origH * scale));
-    }
 
     private static string UrlFor(string filename) => $"/photos/files/{filename}";
 

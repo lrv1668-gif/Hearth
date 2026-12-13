@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { photoCredit } from '#lib/photos.ts';
     import { framePhotoStore } from '#lib/stores/FramePhotoStore.svelte.ts';
     import type { FrameSize } from '#lib/constants/frameTemplates.ts';
     import FrameEmpty from '../FrameEmpty.svelte';
@@ -12,13 +13,7 @@
     const photo = $derived(framePhotoStore.photo);
     // Unsplash's API guidelines require crediting the photographer wherever the photo is
     // shown; your own photo shows its caption, if you gave it one.
-    const credit = $derived(
-        photo?.source === 'unsplash' && photo.photographer_name
-            ? `Photo: ${photo.photographer_name} / Unsplash`
-            : photo?.source === 'local'
-              ? photo.description
-              : null
-    );
+    const credit = $derived(photoCredit(photo));
     // A fixed 6-line band in the columns (its budget in lib/frame/layout.ts, with the credit).
     const PHOTO_LINES = 6;
 </script>

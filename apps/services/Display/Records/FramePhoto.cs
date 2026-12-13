@@ -11,7 +11,13 @@ public sealed record FramePhoto(
     string? Description,
     string? PhotographerName,
     string? UnsplashLink,
-    string  Source
+    string  Source,
+    // A museum work's credit (source "art"): its short title, artist, date, museum and page there
+    string? Title      = null,
+    string? Artist     = null,
+    string? Date       = null,
+    string? Museum     = null,
+    string? SourceLink = null
 );
 
 /// <summary>One of the Photos service's uploads (GET /photos/uploads); its caption is the credit line.</summary>

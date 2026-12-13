@@ -223,6 +223,34 @@ public sealed class FrameSettingsTests
     }
 
     [Fact]
+    public void Sources_NoneTicked_ReadsTheSingleChoice()
+    {
+        Assert.Equal(["unsplash"], Valid.Sources);
+        Assert.Equal(["local", "unsplash"], (Valid with { PhotoSource = "both" }).Sources);
+        Assert.Equal(["local"], (Valid with { PhotoSource = "local", PhotoSources = [] }).Sources);
+    }
+
+    [Fact]
+    public void Sources_Ticked_BeatTheSingleChoice()
+    {
+        Assert.Equal(["art", "local"], (Valid with { PhotoSource = "both", PhotoSources = ["art", "local"] }).Sources);
+    }
+
+    [Fact]
+    public void Validate_RepeatedPhotoSource_ReturnsError()
+    {
+        Assert.NotNull((Valid with { PhotoSources = ["art", "art"] }).Validate());
+        Assert.NotNull((Valid with { PhotoSources = [""] }).Validate());
+        Assert.Null((Valid with { PhotoSources = ["unsplash", "art", "local"] }).Validate());
+    }
+
+    [Fact]
+    public void Validate_BlankArtCategory_ReturnsError()
+    {
+        Assert.NotNull((Valid with { ArtCategories = ["landscapes", " "] }).Validate());
+    }
+
+    [Fact]
     public void Validate_BlankPhotoSource_ReturnsError()
     {
         Assert.NotNull((Valid with { PhotoSource = "" }).Validate());

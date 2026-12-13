@@ -32,7 +32,7 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
 
     private sealed record Saved(Held? Ambient, Held? Photo, Dictionary<string, List<string>>? Shown, Held? Daily = null);
 
-    /// <summary>The Unsplash ids remembered at most — its pool changes daily, so a pass may never finish.</summary>
+    /// <summary>The Unsplash (or art) ids remembered at most — its pool changes daily, so a pass may never finish.</summary>
     public const int MaxShownUnsplash = 60;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -92,16 +92,16 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
         {
             if (!_loaded) Load();
             var key = AmbientKey(saved) + "|" + today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var source = saved?.PhotoSource ?? FrameSettings.DefaultPhotoSource;
+            var sources = Sources(saved);
             IReadOnlyList<UploadedPhoto>? listed = null;
             async Task<IReadOnlyList<UploadedPhoto>> Uploads() => listed ??= await photos.UploadsAsync(ct);
             if (_daily is { } held && held.Key == key && !next &&
                 (held.Photo.Source != "local" || (await Uploads()).Any(u => u.Id == held.Photo.Id)))
                 return held.Photo;
 
-            var uploads = source is "local" or "both" ? await Uploads() : [];
+            var uploads = sources.Contains("local") ? await Uploads() : [];
             // Yesterday's photo beats none when there's nothing new to pick
-            if (await PickAsync(source, uploads, saved, _daily?.Photo.Id, ct) is not { } picked) return _daily?.Photo;
+            if (await PickAsync(sources, uploads, saved, _daily?.Photo.Id, ct) is not { } picked) return _daily?.Photo;
             _daily = new Held(key, picked, clock.GetUtcNow());
             Save();
             return picked;
@@ -121,22 +121,47 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
     public static DateOnly Today(TimeZoneInfo zone, DateTimeOffset now) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
-    /// <summary>The ambient choice a held photo is picked for.</summary>
-    public static string AmbientKey(FrameSettings? saved) => string.Join('|',
-        saved?.PhotoSource ?? FrameSettings.DefaultPhotoSource,
-        string.Join(',', saved?.PhotoCategories ?? []),
-        saved?.Orientation ?? "landscape");
+    /// <summary>Ambient's photo sources — Unsplash's alone before any are saved.</summary>
+    public static IReadOnlyList<string> Sources(FrameSettings? saved) => saved?.Sources ?? [FrameSettings.DefaultPhotoSource];
+
+    /// <summary>
+    /// The ambient choice a held photo is picked for. The art categories count only while art is
+    /// ticked, and a single source reads as it did before sources could be several.
+    /// </summary>
+    public static string AmbientKey(FrameSettings? saved)
+    {
+        var sources = Sources(saved);
+        var sorted = sources.Order(StringComparer.Ordinal).ToList();
+        var source = sorted is ["local", "unsplash"] ? "both" : string.Join(',', sorted);
+        var key = string.Join('|',
+            source,
+            string.Join(',', saved?.PhotoCategories ?? []),
+            saved?.Orientation ?? "landscape");
+        return sources.Contains(ArtSource) ? key + "|" + string.Join(',', saved?.ArtCategories ?? []) : key;
+    }
+
+    /// <summary>The Photos service's source of museum art.</summary>
+    public const string ArtSource = "art";
 
     /// <summary>The Unsplash query for the chosen categories — "nature" when none are chosen (photos.ts photoQuery).</summary>
     public static string Query(IReadOnlyList<string>? categories) =>
         categories is { Count: > 0 } ? string.Join(',', categories) : "nature";
 
+    /// <summary>The art query for the chosen categories — landscapes when none are chosen (photos.ts artQuery).</summary>
+    public static string ArtQuery(IReadOnlyList<string>? categories) =>
+        categories is { Count: > 0 } ? string.Join(',', categories) : "landscapes";
+
     /// <summary>
-    /// Which source to draw from: "both" is an even split between the uploads and Unsplash, however
-    /// many uploads there are — Unsplash when there are none (photos.ts resolveSource).
+    /// Which source to draw from: an even split between the ticked <paramref name="sources"/>, however
+    /// many uploads there are — leaving the uploads out when there are none, unless they're all that's
+    /// ticked (photos.ts resolveSource). <paramref name="random"/> is in [0, 1).
     /// </summary>
-    public static string ResolveSource(string source, int uploads, double random) =>
-        source != "both" ? source : uploads > 0 && random < 0.5 ? "local" : "unsplash";
+    public static string ResolveSource(IReadOnlyList<string> sources, int uploads, double random)
+    {
+        var from = uploads > 0 ? sources : [.. sources.Where(s => s != "local")];
+        if (from.Count == 0) return sources.Count > 0 ? sources[0] : FrameSettings.DefaultPhotoSource;
+        return from[Math.Min(from.Count - 1, (int)(random * from.Count))];
+    }
 
     /// <summary>
     /// The next of <paramref name="from"/> in a shuffled pass through them all: one at random not in
@@ -182,7 +207,7 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
         FrameSettings? saved, Func<Held, bool> movesOn, DateTimeOffset now, CancellationToken ct)
     {
         var key = AmbientKey(saved);
-        var source = saved?.PhotoSource ?? FrameSettings.DefaultPhotoSource;
+        var sources = Sources(saved);
         // Listed only when needed: to check a held upload still exists, or to pick from them
         IReadOnlyList<UploadedPhoto>? listed = null;
         async Task<IReadOnlyList<UploadedPhoto>> Uploads() => listed ??= await photos.UploadsAsync(ct);
@@ -190,33 +215,34 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
             (held.Photo.Source != "local" || (await Uploads()).Any(u => u.Id == held.Photo.Id)))
             return held.Photo;
 
-        var uploads = source is "local" or "both" ? await Uploads() : [];
-        var picked = await PickAsync(source, uploads, saved, _ambient?.Photo.Id, ct);
+        var uploads = sources.Contains("local") ? await Uploads() : [];
+        var picked = await PickAsync(sources, uploads, saved, _ambient?.Photo.Id, ct);
         if (picked is null) return _ambient?.Key == key ? _ambient.Photo : null;
         _ambient = new Held(key, picked, now);
         Save();
         return picked;
     }
 
-    /// <summary>A new pick from Ambient's choice — an upload or a photo from <paramref name="source"/> — other than <paramref name="currentId"/>.</summary>
+    /// <summary>A new pick from Ambient's choice — an upload or a photo from one of <paramref name="sources"/> — other than <paramref name="currentId"/>.</summary>
     private async Task<FramePhoto?> PickAsync(
-        string source, IReadOnlyList<UploadedPhoto> uploads, FrameSettings? saved, string? currentId, CancellationToken ct)
+        IReadOnlyList<string> sources, IReadOnlyList<UploadedPhoto> uploads, FrameSettings? saved, string? currentId, CancellationToken ct)
     {
-        var from = ResolveSource(source, uploads.Count, Random.Shared.NextDouble());
+        var from = ResolveSource(sources, uploads.Count, Random.Shared.NextDouble());
         return from == "local"
             ? uploads.Count > 0 ? Deal(uploads, Shown("local"), currentId, Random.Shared).ToPhoto() : null
-            : await UnsplashAsync(from, saved, ct);
+            : await RemoteAsync(from, saved, ct);
     }
 
     /// <summary>
-    /// A photo from <paramref name="source"/> not yet shown this pass — Photos skips the ones it's
-    /// sent while others are left; getting one back that was shown means they all were, so a new pass starts.
+    /// A photo from <paramref name="source"/> (Unsplash, museum art, …) not yet shown this pass — Photos
+    /// skips the ones it's sent while others are left; getting one back that was shown means they all
+    /// were, so a new pass starts.
     /// </summary>
-    private async Task<FramePhoto?> UnsplashAsync(string source, FrameSettings? saved, CancellationToken ct)
+    private async Task<FramePhoto?> RemoteAsync(string source, FrameSettings? saved, CancellationToken ct)
     {
         var shown = Shown(source);
-        var picked = await photos.RandomAsync(
-            source, Query(saved?.PhotoCategories), saved?.Orientation ?? "landscape", shown, ct);
+        var query = source == ArtSource ? ArtQuery(saved?.ArtCategories) : Query(saved?.PhotoCategories);
+        var picked = await photos.RandomAsync(source, query, saved?.Orientation ?? "landscape", shown, ct);
         if (picked is null) return null;
         if (shown.Contains(picked.Id)) shown.Clear();
         shown.Add(picked.Id);
