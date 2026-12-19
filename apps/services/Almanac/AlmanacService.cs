@@ -60,7 +60,29 @@ public class AlmanacService
         FrostInfo? frostSlot = frost is not null && filled++ < 2 ? frost : null;
         string? noteSlot = note is not null && filled++ < 2 ? note : null;
 
-        return new AlmanacResponse(seasonInfo, daylightSlot, frostSlot, noteSlot);
+        return new AlmanacResponse(seasonInfo, daylightSlot, frostSlot, noteSlot, BuildMoon(utcNow, tz));
+    }
+
+    private static MoonInfo BuildMoon(DateTimeOffset utcNow, TimeZoneInfo tz)
+    {
+        var tonight = PhaseAt(utcNow);
+        var (nextPhase, daysUntil) = MoonCalculator.NextMajor(tonight.Phase);
+        return new MoonInfo(
+            tonight.Phase,
+            tonight.Name,
+            tonight.Illumination,
+            nextPhase,
+            daysUntil,
+            PhaseAt(utcNow.AddDays(-1)),
+            PhaseAt(utcNow.AddDays(1)),
+            [.. MoonCalculator.Upcoming(utcNow).Select(m => new UpcomingMoonPhase(
+                m.Name, m.Phase, ToLocalDate(m.At, tz).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))]);
+    }
+
+    private static MoonPhaseInfo PhaseAt(DateTimeOffset at)
+    {
+        var phase = MoonCalculator.Phase(at);
+        return new MoonPhaseInfo(phase, MoonCalculator.Name(phase), MoonCalculator.Illumination(phase));
     }
 
     private static DaylightInfo? BuildDaylight(

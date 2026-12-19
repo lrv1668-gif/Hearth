@@ -30,7 +30,7 @@ public static class WebApplicationExtensions
         {
             if (config.RequireOrFail(
                     logger,
-                    missing => Results.Problem(statusCode: 503, detail: $"{missing[0]} not configured"),
+                    missing => Results.Json(new { error = $"{missing[0]} not configured" }, statusCode: StatusCodes.Status503ServiceUnavailable),
                     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI") is { } configError)
             {
                 return configError;
@@ -176,7 +176,7 @@ public static class WebApplicationExtensions
         // PATCH /calendar/google/tasks/{taskListId}/{taskId}
         // Body: { "completed": bool }
         // Updates completion state in Google Tasks and invalidates the items cache.
-        app.MapMethods("/calendar/google/tasks/{taskListId}/{taskId}", ["PATCH"], async (
+        app.MapPatch("/calendar/google/tasks/{taskListId}/{taskId}", async (
             string taskListId,
             string taskId,
             ToggleTaskRequest body,
@@ -191,10 +191,10 @@ public static class WebApplicationExtensions
                 await provider.SetTaskCompletedAsync(taskListId, taskId, body.Completed, ct);
                 return Results.NoContent();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 app.Logger.LogError(ex, "Failed to update task {TaskListId}/{TaskId} in Google Tasks", taskListId, taskId);
-                return Results.Problem(statusCode: 502, detail: "Failed to update task in Google Tasks.");
+                return Results.Json(new { error = "google tasks update failed" }, statusCode: StatusCodes.Status502BadGateway);
             }
         });
     }

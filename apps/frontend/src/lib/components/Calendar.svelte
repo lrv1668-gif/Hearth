@@ -10,6 +10,7 @@
         Plus,
         X,
     } from '@lucide/svelte';
+    import { untrack } from 'svelte';
     import { MediaQuery } from 'svelte/reactivity';
     import DayOverflowModal from './modals/DayOverflowModal.svelte';
     import DayItemList from './DayItemList.svelte';
@@ -18,6 +19,7 @@
     import IconButton from './ui/IconButton.svelte';
     import Spinner from './ui/Spinner.svelte';
     import { DAY_NAMES, MONTH_NAMES } from '#lib/constants/calendar.ts';
+    import { clock } from '#lib/stores/ClockStore.svelte.ts';
 
     interface Props {
         tasks: Task[];
@@ -45,12 +47,14 @@
         onToggleCalendarTask,
         loading = false,
     }: Props = $props();
-    const today = new Date();
+    // Rolls over at midnight, so an open calendar moves its today mark on
+    const today = $derived(clock.now);
+    const todayKey = $derived(dateKey(today));
 
-    const todayKey = dateKey(today);
-
-    let viewYear = $state(today.getFullYear());
-    let viewMonth = $state(today.getMonth());
+    // The month shown starts at today's; it's the person's to move from there
+    const opened = new Date();
+    let viewYear = $state(opened.getFullYear());
+    let viewMonth = $state(opened.getMonth());
 
     let isCurrentMonth = $derived(viewYear === today.getFullYear() && viewMonth === today.getMonth());
 
@@ -173,7 +177,23 @@
     // the day and its items list under the grid instead of opening a new task.
     const isWide = new MediaQuery('(min-width: 768px)');
 
-    let selectedKey = $state(todayKey);
+    let selectedKey = $state(dateKey(opened));
+
+    // At midnight, a view left on today (its month, its day) moves on with it
+    let lastTodayKey = dateKey(opened);
+    $effect(() => {
+        const key = todayKey;
+        if (key === lastTodayKey) return;
+        const [year, month] = lastTodayKey.split('-').map(Number);
+        untrack(() => {
+            if (viewYear === year && viewMonth === month - 1) {
+                viewYear = today.getFullYear();
+                viewMonth = today.getMonth();
+            }
+            if (selectedKey === lastTodayKey) selectedKey = key;
+        });
+        lastTodayKey = key;
+    });
     const selectedItems = $derived(itemsOn(selectedKey));
 
     function selectDay(key: string) {

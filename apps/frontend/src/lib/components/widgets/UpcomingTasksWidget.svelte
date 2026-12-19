@@ -8,6 +8,7 @@
     import Button from '#lib/components/ui/Button.svelte';
     import IconButton from '#lib/components/ui/IconButton.svelte';
     import Skeleton from '#lib/components/Skeleton.svelte';
+    import { clock } from '#lib/stores/ClockStore.svelte.ts';
 
     interface Props {
         tasks: Task[];
@@ -63,7 +64,7 @@
     };
 
     let groups = $derived.by((): Group[] => {
-        const today = new Date();
+        const today = clock.now;
         const todayKey = dateKey(today);
         const tomorrow = new Date(today);
         tomorrow.setDate(today.getDate() + 1);

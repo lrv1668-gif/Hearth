@@ -1,22 +1,9 @@
 <script lang="ts">
     import { weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
     import { weatherIcon } from '#lib/constants/weather.ts';
-    import { MINUTE } from '#lib/utils.ts';
+    import { clock } from '#lib/stores/ClockStore.svelte.ts';
 
-    let now = $state(new Date());
-
-    // Only minutes are shown, so tick on each minute boundary. The delay is
-    // recomputed every tick (not a fixed setInterval) so the clock re-aligns after
-    // a suspend/resume or an NTP clock correction.
-    $effect(() => {
-        let timeout: ReturnType<typeof setTimeout>;
-        const tick = () => {
-            now = new Date();
-            timeout = setTimeout(tick, MINUTE - (Date.now() % MINUTE));
-        };
-        timeout = setTimeout(tick, MINUTE - (Date.now() % MINUTE));
-        return () => clearTimeout(timeout);
-    });
+    const now = $derived(clock.now);
 
     const time = $derived(now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
     const date = $derived(

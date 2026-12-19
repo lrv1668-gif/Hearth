@@ -13,7 +13,6 @@ public static class ServiceCollectionExtensions
     {
         services.AddSqliteDatabase("calendar", "calendar.db");
         services.AddHearthDataProtection("calendar");
-        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<CalendarStore>();
         services.AddSingleton<GoogleAuthService>();
         services.AddSingleton<GoogleCalendarProvider>();

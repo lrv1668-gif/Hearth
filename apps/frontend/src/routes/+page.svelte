@@ -7,6 +7,7 @@
     import { loadWeather, weatherStore } from '#lib/stores/WeatherStore.svelte.ts';
     import { weatherIcon } from '#lib/constants/weather.ts';
     import { kioskStore } from '#lib/stores/KioskStore.svelte.ts';
+    import { clock } from '#lib/stores/ClockStore.svelte.ts';
     import UpcomingTasksWidget from '#lib/components/widgets/UpcomingTasksWidget.svelte';
     import TaskModal from '#lib/components/modals/TaskModal.svelte';
     import MoonPhaseWidget from '#lib/components/widgets/MoonPhaseWidget.svelte';
@@ -34,9 +35,8 @@
         return poll(loadWeather, 30 * MINUTE);
     });
 
-    // The phone header's date; rechecked each minute so an always-on screen rolls over at midnight.
-    let now = $state(new Date());
-    onMount(() => poll(() => (now = new Date()), MINUTE));
+    // The phone header's date and the widgets' "today", rolling over at midnight on an always-on screen.
+    const now = $derived(clock.now);
     const today = $derived(now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }));
 
     let modalOpen = $state(false);
@@ -93,7 +93,7 @@
         </WidgetContainer>
     {:else if id === 'moon-phase'}
         <WidgetContainer title="Moon Phase" associatedWidgetId="moon-phase">
-            <MoonPhaseWidget {now} />
+            <MoonPhaseWidget />
         </WidgetContainer>
     {:else if id === 'rss-feeds'}
         <WidgetContainer title="Today's News" associatedWidgetId="rss-feeds">

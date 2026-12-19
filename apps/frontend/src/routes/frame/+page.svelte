@@ -4,6 +4,7 @@
     import { page } from '$app/state';
     import { api, type Photo } from '#lib/api.ts';
     import { loadTasks } from '#lib/stores/TaskStore.svelte.ts';
+    import { loadAlmanac } from '#lib/stores/AlmanacStore.svelte.ts';
     import { dailyLoads, loadFrameWeather } from '#lib/frameLoaders.ts';
     import { parseFrameLayout, type FrameWidgetId } from '#lib/constants/frameWidgets.ts';
     import { parseFrameTemplate } from '#lib/constants/frameTemplates.ts';
@@ -183,7 +184,8 @@
     function dataLoads(): Promise<unknown>[] {
         if (mode === 'ambient' || mode === 'photo') return [loadFrameWeather(), loadPhoto()];
         if (mode === 'countdown') return [loadTasks()];
-        if (mode === 'night' || mode === 'weather') return [loadFrameWeather()];
+        if (mode === 'night') return [loadFrameWeather(), loadAlmanac()];
+        if (mode === 'weather') return [loadFrameWeather()];
         if (mode === 'note' || mode === 'guest') return [];
         return dailyLoads(activeWidgets, photoParam);
     }

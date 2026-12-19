@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServiceDefaults;
 
 namespace History.Extensions;
@@ -17,7 +16,6 @@ public static class ServiceCollectionExtensions
             http.Timeout = TimeSpan.FromSeconds(10);
         });
         services.AddHearthHomeLocation();
-        services.TryAddSingleton(TimeProvider.System);
 
         services.AddHearthWebDefaults();
         services.AddHealthChecks().AddHomeLocation();

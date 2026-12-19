@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Hearth.TestUtilities;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Weather.Tests;
 
@@ -71,6 +72,17 @@ public sealed class WeatherFetcherTests
         Assert.Equal(0, current.WeatherCode);
         Assert.Equal("Clear sky", current.Description);
         Assert.Equal(5.0, current.WindSpeed);
+    }
+
+    [Fact]
+    public async Task FetchAsync_ValidResponse_StampsFetchedAtFromTheClock()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 13, 18, 30, 0, TimeSpan.Zero));
+        var fetcher = new WeatherFetcher(new HttpClient(new FakeHttpMessageHandler(ValidJson)), clock);
+
+        var (current, _) = await fetcher.FetchAsync(40.0, -75.0);
+
+        Assert.Equal("2026-12-13T18:30:00.0000000Z", current.FetchedAt);
     }
 
     [Fact]

@@ -10,8 +10,11 @@ namespace Sports;
 /// carries the live clock and is cached for 30 seconds while a game is on, 5 minutes otherwise —
 /// so ESPN is only asked often while something is being played.
 /// </summary>
-public sealed class SportsService(EspnFetcher fetcher, IFusionCache cache, ILogger<SportsService> logger)
+public sealed class SportsService(
+    EspnFetcher fetcher, IFusionCache cache, ILogger<SportsService> logger, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     internal static readonly TimeSpan LivePoll = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan IdlePoll = TimeSpan.FromMinutes(5);
 
@@ -52,7 +55,7 @@ public sealed class SportsService(EspnFetcher fetcher, IFusionCache cache, ILogg
 
     public async Task<SportsBoard> BoardAsync(IReadOnlyList<Team> followed, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _time.GetUtcNow();
 
         // One scoreboard per league, however many of its teams are followed
         var scoreboards = new Dictionary<string, List<Game>>();

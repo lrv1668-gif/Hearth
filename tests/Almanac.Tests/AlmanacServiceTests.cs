@@ -125,4 +125,29 @@ public class AlmanacServiceTests
         Assert.Equal("summer", north.Season.Name);
         Assert.Equal("winter", south.Season.Name);
     }
+
+    [Fact]
+    public void Build_AnyLocation_IncludesTonightsMoonAndTheMonthAhead()
+    {
+        var response = MakeService().Build(MidJuly2026, new HomeLocation(null, null, "UTC"));
+
+        var moon = response.Moon;
+        Assert.Equal(MoonCalculator.Name(moon.Phase), moon.Name);
+        Assert.True(moon.DaysUntilNextPhase > 0);
+        Assert.Equal(4, moon.Upcoming.Count);
+        Assert.True(moon.Yesterday.Phase < moon.Phase || moon.Yesterday.Phase > 0.9); // a day back, or across new moon
+    }
+
+    [Fact]
+    public void Build_UpcomingPhaseDates_AreInTheHouseholdZone()
+    {
+        // The last quarter falls at 01:31 UTC on Dec 2 — still the evening of Dec 1 in Denver
+        var now = new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero);
+
+        var utc = MakeService().Build(now, new HomeLocation(null, null, "UTC"));
+        var denver = MakeService().Build(now, Denver);
+
+        Assert.Equal("2026-12-02", utc.Moon.Upcoming.Single(m => m.Name == "Last Quarter").Date);
+        Assert.Equal("2026-12-01", denver.Moon.Upcoming.Single(m => m.Name == "Last Quarter").Date);
+    }
 }
