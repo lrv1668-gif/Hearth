@@ -338,7 +338,7 @@ services:
     docker-proxy:
         <<: *defaults
         profiles: [logs]
-        image: tecnativa/docker-socket-proxy:v0.5.0
+        image: tecnativa/docker-socket-proxy:3.4
         # HAProxy writes its runtime files under /run and /tmp
         read_only: true
         tmpfs:
