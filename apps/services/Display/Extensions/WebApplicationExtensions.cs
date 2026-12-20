@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
+using Data.Extensions;
 using Display.Records;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
@@ -32,11 +34,7 @@ public static class WebApplicationExtensions
 
     public static void InitializeWebAppForDisplay(this WebApplication app)
     {
-        app.Services.GetRequiredService<FrameSettingsStore>().Migrate();
-        app.Services.GetRequiredService<HomeSettingsStore>().Migrate();
-        app.Services.GetRequiredService<HouseholdSettingsStore>().Migrate();
-        app.Services.GetRequiredService<ModeStore>().Migrate();
-        app.Services.GetRequiredService<PaletteStore>().Migrate();
+        app.Services.MigrateSqliteDatabase("display", typeof(FrameSettingsStore).Assembly);
         app.AddDisplayEndpoints();
         app.AddModeEndpoints();
         app.AddPaletteEndpoints();
@@ -148,6 +146,38 @@ public static class WebApplicationExtensions
             if (mode is null || !FrameModes.NextPhoto.Contains(mode))
                 return Task.FromResult<IResult>(Results.BadRequest(new { error = $"mode must be one of {string.Join(", ", FrameModes.NextPhoto)}" }));
             return HeldPhoto(mode, next: true, photos, renderer, store, settings, home, config, clock, ct);
+        });
+
+        // A photo for a browser's own /ambient slideshow: from Ambient's choice, in the browser's orientation,
+        // other than the `shown` ids (its pass so far, comma-separated, oldest first) while others are left.
+        // Holds nothing, so the panel's photo and its decks stay as they are. 204 when there's none to show,
+        // 502 when the Photos service can't be reached, 503 without PHOTOS_URL.
+        app.MapGet("/display/photo/pick", async (
+            string? orientation, string? shown, FramePhotos photos, FrameSettingsStore settings, IConfiguration config,
+            CancellationToken ct) =>
+        {
+            if (orientation is not ("landscape" or "portrait"))
+                return Results.BadRequest(new { error = "orientation must be landscape or portrait" });
+            if (config.RequireOrFail(
+                    app.Logger,
+                    _ => Results.Json(new { error = "photos not configured" }, statusCode: 503),
+                    "PHOTOS_URL") is { } configError)
+            {
+                return configError;
+            }
+            IReadOnlyList<string> ids = [.. (shown ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .TakeLast(FramePhotos.MaxShownUnsplash)];
+            try
+            {
+                var photo = await photos.BrowseAsync(settings.Get(), orientation, ids, ct);
+                return photo is null ? Results.NoContent() : Results.Ok(photo);
+            }
+            catch (Exception ex) when ((ex is HttpRequestException or JsonException or TaskCanceledException) && !ct.IsCancellationRequested)
+            {
+                app.Logger.LogWarning(ex, "Couldn't pick a photo for /ambient");
+                return Results.Json(new { error = "photos unavailable" }, statusCode: 502);
+            }
         });
 
         async Task<IResult> HeldPhoto(

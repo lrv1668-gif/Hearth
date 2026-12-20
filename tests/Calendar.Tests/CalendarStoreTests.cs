@@ -13,7 +13,7 @@ public sealed class CalendarStoreTests : IDisposable
     public CalendarStoreTests()
     {
         _store = new CalendarStore(_db.Db, TestDataProtection.Provider);
-        _store.Migrate();
+        _db.Migrate<CalendarStore>();
     }
 
     public void Dispose() => _db.Dispose();
@@ -21,11 +21,12 @@ public sealed class CalendarStoreTests : IDisposable
     [Fact]
     public void Migrate_DropsTheOldItemsCacheTable()
     {
-        _db.Db.NonQuery("CREATE TABLE calendar_items_cache (provider TEXT PRIMARY KEY, items_json TEXT NOT NULL, cached_at TEXT NOT NULL)");
+        using var legacy = new TempDatabase();
+        legacy.Db.NonQuery("CREATE TABLE calendar_items_cache (provider TEXT PRIMARY KEY, items_json TEXT NOT NULL, cached_at TEXT NOT NULL)");
 
-        _store.Migrate();
+        legacy.Migrate<CalendarStore>();
 
-        Assert.Null(_db.Db.QueryOne("SELECT name FROM sqlite_master WHERE name = 'calendar_items_cache'", r => r.GetString(0)));
+        Assert.Null(legacy.Db.QueryOne("SELECT name FROM sqlite_master WHERE name = 'calendar_items_cache'", r => r.GetString(0)));
     }
 
     [Fact]
@@ -33,7 +34,7 @@ public sealed class CalendarStoreTests : IDisposable
     {
         _store.SaveToken("google", "access-1", "refresh-1", Now.AddHours(1));
 
-        _store.Migrate();
+        _db.Migrate<CalendarStore>();
 
         Assert.True(_store.HasToken("google"));
     }

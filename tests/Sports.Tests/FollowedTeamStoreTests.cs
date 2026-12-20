@@ -10,8 +10,8 @@ public sealed class FollowedTeamStoreTests : IDisposable
 
     public FollowedTeamStoreTests()
     {
+        _db.Migrate<FollowedTeamStore>();
         _store = new FollowedTeamStore(_db.Db);
-        _store.Migrate();
     }
 
     public void Dispose() => _db.Dispose();
@@ -66,7 +66,7 @@ public sealed class FollowedTeamStoreTests : IDisposable
     {
         _store.Follow(Team("1", "Angel City FC"));
 
-        _store.Migrate();
+        _db.Migrate<FollowedTeamStore>();
 
         Assert.Single(_store.List());
     }

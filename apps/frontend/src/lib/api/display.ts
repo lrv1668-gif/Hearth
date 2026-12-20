@@ -224,6 +224,12 @@ export const display = {
         // Bounded like settings(), so a hung service can't hold up /frame's ready signal.
         getSaved<Photo>(`/display/photo?${new URLSearchParams({ mode })}`, { timeoutMs: 8000 }),
 
+    /** A photo for this browser's own /ambient slideshow, picked by Display from Ambient's
+     *  choice, other than the `shown` ids (the slideshow's pass so far, oldest first) while others
+     *  are left. Leaves the panel's photo alone. null when there's none or Display can't pick one. */
+    pickPhoto: (orientation: 'portrait' | 'landscape', shown: readonly string[]): Promise<Photo | null> =>
+        get<Photo>(`/display/photo/pick?${new URLSearchParams({ orientation, shown: shown.join(',') })}`),
+
     /** Moves `mode` (one Display's ResolvedMode marks `next_photo`) on to its next photo — the
      *  panel redraws with it when it's in that mode. The new photo; null when there's none, or
      *  Display can't be reached. */

@@ -375,6 +375,48 @@ public sealed class FrameEndpointTests : IDisposable
         Assert.Equal(renders, _renderer.RequestCount);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("?orientation=square")]
+    public async Task PickPhoto_BadOrientation_400(string query)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.GetAsync("/display/photo/pick" + query)).StatusCode);
+    }
+
+    [Fact]
+    public async Task PickPhoto_NoPhotosUrl_503()
+    {
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Client.GetAsync("/display/photo/pick?orientation=landscape")).StatusCode);
+    }
+
+    [Fact]
+    public async Task PickPhoto_PanelInAmbient_LeavesItsPhotoWithoutARedraw()
+    {
+        _withPhotos = true;
+        await Client.PutAsJsonAsync("/display/mode/override", new { mode = "ambient" });
+        await Frame();
+        _photos.ResponseJson = Unsplash("s2");
+        var renders = _renderer.RequestCount;
+
+        var picked = await Client.GetFromJsonAsync<FramePhoto>("/display/photo/pick?orientation=portrait&shown=s1", HearthJson.SnakeCaseLower);
+        await Task.Delay(200); // a redraw would have reached the renderer by now
+        var held = await Client.GetFromJsonAsync<FramePhoto>("/display/photo?mode=ambient", HearthJson.SnakeCaseLower);
+
+        Assert.Equal("s2", picked?.Id);
+        Assert.Contains("exclude=s1", Uri.UnescapeDataString(_photos.LastRequestUri!.Query));
+        Assert.Equal("s1", held?.Id);
+        Assert.Equal(renders, _renderer.RequestCount);
+    }
+
+    [Fact]
+    public async Task PickPhoto_PhotosDown_502()
+    {
+        _withPhotos = true;
+        _photos.Status = HttpStatusCode.InternalServerError;
+
+        Assert.Equal(HttpStatusCode.BadGateway, (await Client.GetAsync("/display/photo/pick?orientation=landscape")).StatusCode);
+    }
+
     [Fact]
     public async Task NextPhoto_PinnedPhoto_StaysOnIt()
     {

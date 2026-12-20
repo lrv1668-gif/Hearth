@@ -32,7 +32,7 @@ public sealed class GoogleCalendarProviderTests : IDisposable
     public GoogleCalendarProviderTests()
     {
         _store = new CalendarStore(_db.Db, TestDataProtection.Provider);
-        _store.Migrate();
+        _db.Migrate<CalendarStore>();
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>

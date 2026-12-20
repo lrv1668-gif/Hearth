@@ -25,7 +25,7 @@ public sealed class IcsCalendarProviderTests : IDisposable
     public IcsCalendarProviderTests()
     {
         _store = new IcsFeedStore(_db.Db, TestDataProtection.Provider, new FakeTimeProvider());
-        _store.Migrate();
+        _db.Migrate<IcsFeedStore>();
 
         // No DISPLAY_URL: the home zone comes from TZ
         var config = new ConfigurationBuilder()

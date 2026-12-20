@@ -16,9 +16,8 @@ public sealed class SpotifyClientServiceTests
 
     private static SpotifyStore MakeStore(TempDatabase tmp)
     {
-        var store = new SpotifyStore(tmp.Db, TestDataProtection.Provider);
-        store.Migrate();
-        return store;
+        tmp.Migrate<SpotifyStore>();
+        return new SpotifyStore(tmp.Db, TestDataProtection.Provider);
     }
 
     [Fact]

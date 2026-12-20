@@ -16,42 +16,13 @@ public sealed class TaskStore([FromKeyedServices("tasks")] IDatabase db, TimePro
     /// <summary>How long a done task with a due date stays in <see cref="List"/>.</summary>
     public const int DoneHistoryDays = 365;
 
-    public void Migrate()
+    /// <summary>
+    /// Repairs series rows on every start (the schema itself is Migrations/, run by DbUp):
+    /// legacy rows without a series id, instances missing their series' end date or countdown
+    /// flag, undone instances past the end, and duplicate instances of one day.
+    /// </summary>
+    public void RepairSeries()
     {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS lu_tasks (
-                id         INTEGER  PRIMARY KEY AUTOINCREMENT,
-                title      TEXT     NOT NULL,
-                done       INTEGER  NOT NULL DEFAULT 0,
-                due_date   DATETIME NULL,
-                due_time   TEXT     NULL,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """);
-
-        foreach (var col in new[]
-        {
-            "ALTER TABLE lu_tasks ADD COLUMN description TEXT NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN assignee TEXT NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN recurrence_unit TEXT NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN recurrence_interval INTEGER NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN recurrence_days TEXT NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN series_id INTEGER NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN recurrence_end_date DATETIME NULL",
-            "ALTER TABLE lu_tasks ADD COLUMN is_countdown BIT NOT NULL DEFAULT 0",
-        })
-        {
-            try { db.NonQuery(col); }
-            catch (DbException ex) when (ex.Message.Contains("duplicate column name", StringComparison.OrdinalIgnoreCase))
-            {
-                // column already exists from a previous run
-            }
-        }
-
-        // Every List() looks series up by id (the horizon extension, and its duplicate check
-        // per date), and a daily series adds a row a day for good
-        db.NonQuery("CREATE INDEX IF NOT EXISTS ix_lu_tasks_series ON lu_tasks (series_id, due_date)");
-
         // Canonicalize existing recurring rows that pre-date series support
         db.NonQuery("UPDATE lu_tasks SET series_id = id WHERE recurrence_unit IS NOT NULL AND series_id IS NULL");
 

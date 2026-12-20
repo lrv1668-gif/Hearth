@@ -1,3 +1,4 @@
+using Data.Extensions;
 using ServiceDefaults;
 using Spotify;
 using Spotify.Records;
@@ -9,7 +10,7 @@ public static class WebApplicationExtensions
 {
     public static void InitializeWebAppForSpotify(this WebApplication app)
     {
-        app.Services.GetRequiredService<SpotifyStore>().Migrate();
+        app.Services.MigrateSqliteDatabase("spotify", typeof(SpotifyStore).Assembly);
         app.AddSpotifyEndpoints();
         app.MapHearthHealth("spotify");
     }

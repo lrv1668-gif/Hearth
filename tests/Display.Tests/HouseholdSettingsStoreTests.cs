@@ -12,9 +12,8 @@ public sealed class HouseholdSettingsStoreTests : IDisposable
 
     private HouseholdSettingsStore Migrated()
     {
-        var store = new HouseholdSettingsStore(_db.Db);
-        store.Migrate();
-        return store;
+        _db.Migrate<HouseholdSettingsStore>();
+        return new HouseholdSettingsStore(_db.Db);
     }
 
     [Fact]

@@ -11,21 +11,6 @@ public sealed class CalendarStore(
 {
     private readonly IDataProtector _protector = dpProvider.CreateProtector("Calendar.Tokens.v1");
 
-    public void Migrate()
-    {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS calendar_tokens (
-                provider      TEXT PRIMARY KEY,
-                access_token  TEXT NOT NULL,
-                refresh_token TEXT NOT NULL,
-                expires_at    TEXT NOT NULL
-            )
-            """);
-
-        // Google's items used to be cached in their own table; FusionCache's L2 holds them now
-        db.NonQuery("DROP TABLE IF EXISTS calendar_items_cache");
-    }
-
     public bool HasToken(string provider) =>
         db.QueryOne(
             "SELECT 1 FROM calendar_tokens WHERE provider = $p",

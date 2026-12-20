@@ -14,7 +14,7 @@ public sealed class GoogleAuthServiceTests
     private static GoogleAuthService MakeService(TempDatabase db, FakeTimeProvider time)
     {
         var store = new CalendarStore(db.Db, TestDataProtection.Provider);
-        store.Migrate();
+        db.Migrate<CalendarStore>();
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>

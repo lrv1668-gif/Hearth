@@ -17,8 +17,8 @@ public sealed class TaskStoreTests : IDisposable
 
     public TaskStoreTests()
     {
+        _db.Migrate<TaskStore>();
         _store = new TaskStore(_db.Db, _time);
-        _store.Migrate();
     }
 
     public void Dispose() => _db.Dispose();
@@ -200,7 +200,7 @@ public sealed class TaskStoreTests : IDisposable
     }
 
     [Fact]
-    public void Migrate_DuplicateInstances_KeepsTheDoneOneElseTheOldest()
+    public void RepairSeries_DuplicateInstances_KeepsTheDoneOneElseTheOldest()
     {
         var start = Today;
         var created = _store.Create("Course", start, null, null, null, "day", 1, null, start.AddDays(2));
@@ -213,7 +213,7 @@ public sealed class TaskStoreTests : IDisposable
             """);
         _db.Db.NonQuery($"UPDATE lu_tasks SET done = 1 WHERE id = (SELECT MAX(id) FROM lu_tasks WHERE date(due_date) = date('{start.AddDays(2):o}'))");
 
-        _store.Migrate();
+        _store.RepairSeries();
 
         var instances = _store.List().Where(t => t.SeriesId == created.SeriesId).OrderBy(t => t.DueDate).ToList();
         Assert.Equal(3, instances.Count);
@@ -221,7 +221,7 @@ public sealed class TaskStoreTests : IDisposable
     }
 
     [Fact]
-    public void Migrate_LegacyInstancesMissingEndDate_BackfillsAndDropsOverrun()
+    public void RepairSeries_LegacyInstancesMissingEndDate_BackfillsAndDropsOverrun()
     {
         var start = Today;
         var end = start.AddDays(2);
@@ -234,7 +234,7 @@ public sealed class TaskStoreTests : IDisposable
             VALUES ('Course', '{start.AddDays(5):o}', 'day', 1, {created.Id})
             """);
 
-        _store.Migrate();
+        _store.RepairSeries();
 
         var instances = _store.List().Where(t => t.SeriesId == created.SeriesId).ToList();
         Assert.Equal(3, instances.Count);
@@ -385,7 +385,7 @@ public sealed class TaskStoreTests : IDisposable
         _store.Delete(day6.Id);
         var day8 = _store.List().Single(t => t.SeriesId == created.SeriesId && t.DueDate == Today.AddDays(8));
         _store.Update(day8.Id, done: false, day8.Title, day8.DueDate, null, null, null);
-        _store.Migrate();
+        _store.RepairSeries();
 
         Assert.Contains(Today.AddDays(8), SeriesRows(created.Id).Select(r => r.Due));
     }

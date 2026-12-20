@@ -117,6 +117,26 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
         }
     }
 
+    /// <summary>
+    /// A photo for a browser's own slideshow (/ambient): a pick from Ambient's choice, as the panel
+    /// makes one, other than the <paramref name="shown"/> ids (the slideshow's pass so far, oldest
+    /// first) while others are left. It holds and saves nothing — the panel's photos and their decks
+    /// stay as they are. Null when there's none or PHOTOS_URL is unset; throws when the Photos
+    /// service can't be reached.
+    /// </summary>
+    public async Task<FramePhoto?> BrowseAsync(
+        FrameSettings? saved, string orientation, IReadOnlyList<string> shown, CancellationToken ct = default)
+    {
+        if (!photos.Configured) return null;
+        var sources = Sources(saved);
+        var uploads = sources.Contains("local") ? await photos.UploadsAsync(ct) : [];
+        var from = ResolveSource(sources, uploads.Count, Random.Shared.NextDouble());
+        if (from == "local")
+            return uploads.Count > 0 ? Deal(uploads, [.. shown], shown.Count > 0 ? shown[^1] : null, Random.Shared).ToPhoto() : null;
+        var query = from == ArtSource ? ArtQuery(saved?.ArtCategories) : Query(saved?.PhotoCategories);
+        return await photos.RandomAsync(from, query, orientation, shown, ct);
+    }
+
     /// <summary>The household's date at <paramref name="now"/> — the day Daily's photo is held for.</summary>
     public static DateOnly Today(TimeZoneInfo zone, DateTimeOffset now) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
@@ -143,18 +163,18 @@ public sealed class FramePhotos(PhotosClient photos, string directory, TimeProvi
     /// <summary>The Photos service's source of museum art.</summary>
     public const string ArtSource = "art";
 
-    /// <summary>The Unsplash query for the chosen categories — "nature" when none are chosen (photos.ts photoQuery).</summary>
+    /// <summary>The Unsplash query for the chosen categories — "nature" when none are chosen.</summary>
     public static string Query(IReadOnlyList<string>? categories) =>
         categories is { Count: > 0 } ? string.Join(',', categories) : "nature";
 
-    /// <summary>The art query for the chosen categories — landscapes when none are chosen (photos.ts artQuery).</summary>
+    /// <summary>The art query for the chosen categories — landscapes when none are chosen.</summary>
     public static string ArtQuery(IReadOnlyList<string>? categories) =>
         categories is { Count: > 0 } ? string.Join(',', categories) : "landscapes";
 
     /// <summary>
     /// Which source to draw from: an even split between the ticked <paramref name="sources"/>, however
     /// many uploads there are — leaving the uploads out when there are none, unless they're all that's
-    /// ticked (photos.ts resolveSource). <paramref name="random"/> is in [0, 1).
+    /// ticked. <paramref name="random"/> is in [0, 1).
     /// </summary>
     public static string ResolveSource(IReadOnlyList<string> sources, int uploads, double random)
     {

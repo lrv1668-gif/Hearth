@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Reflection;
+using DbUp;
 using Microsoft.Data.Sqlite;
 using Data.Abstractions;
 
@@ -15,6 +17,28 @@ public sealed class Database : IDatabase
         // WAL lets readers run alongside a writer (e.g. a cache write while an endpoint
         // reads). The mode is stored in the file, so setting it once per start is enough.
         NonQuery("PRAGMA journal_mode=WAL");
+    }
+
+    /// <summary>
+    /// Brings the schema up to date with DbUp: runs, in name order, each <c>Migrations/*.sql</c>
+    /// script embedded in <paramref name="scripts"/> that the journal (the <c>SchemaVersions</c>
+    /// table) hasn't recorded, each in its own transaction. Throws when a script fails, so a
+    /// service never starts on a half-migrated database. Returns the scripts it ran.
+    /// </summary>
+    public IReadOnlyList<string> Migrate(Assembly scripts)
+    {
+        var result = DeployChanges.To
+            .SqliteDatabase(_cs)
+            .WithScriptsEmbeddedInAssembly(scripts, name => name.Contains(".Migrations.", StringComparison.Ordinal))
+            .WithTransactionPerScript()
+            .LogToNowhere()
+            .Build()
+            .PerformUpgrade();
+
+        if (!result.Successful)
+            throw new InvalidOperationException($"Migration {result.ErrorScript?.Name} failed", result.Error);
+
+        return [.. result.Scripts.Select(s => s.Name)];
     }
 
     private SqliteConnection Open()

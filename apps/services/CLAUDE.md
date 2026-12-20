@@ -14,6 +14,7 @@ Loaded when working under `apps/services/`. Project-wide guidance is in the root
 - Register with `services.AddSqliteDatabase("key", "service.db")` in `ServiceCollectionExtensions.cs` — it reads `DB_PATH` and does the keyed registration; never call `AddKeyedSingleton<IDatabase>` yourself.
 - Stores (e.g. `TaskStore`) inject `IDatabase` via `[FromKeyedServices("key")]` — never the concrete `Database` class or SQLite types.
 - Each service owns its SQLite file at `DB_PATH` (env var, defaults to `<service>.db`).
+- The schema is DbUp scripts, not code: `Migrations/NNNN_<what>.sql` embedded in the service (`<EmbeddedResource Include="Migrations\*.sql" />`), run at startup by `app.Services.MigrateSqliteDatabase("key", typeof(<Store>).Assembly)`. A change is a new numbered script — never edit one that has run, and never hand-roll `ALTER TABLE` with a caught "duplicate column" error. Data repairs that must run on every start stay in the store (e.g. `TaskStore.RepairSeries`).
 
 ## Behaviour
 

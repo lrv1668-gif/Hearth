@@ -10,8 +10,8 @@ public sealed class ModeStoreTests : IDisposable
 
     public ModeStoreTests()
     {
+        _db.Migrate<ModeStore>();
         _store = new ModeStore(_db.Db);
-        _store.Migrate();
     }
 
     public void Dispose() => _db.Dispose();

@@ -14,27 +14,6 @@ public sealed class ModeStore([FromKeyedServices("display")] IDatabase db)
 {
     private static readonly JsonSerializerOptions Json = HearthJson.SnakeCaseLower;
 
-    public void Migrate()
-    {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS mode_schedule (
-                id           INTEGER  PRIMARY KEY CHECK (id = 1),
-                default_mode TEXT     NOT NULL,
-                rules        TEXT     NOT NULL,
-                updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """);
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS mode_override (
-                id         INTEGER  PRIMARY KEY CHECK (id = 1),
-                mode       TEXT     NOT NULL,
-                until      TEXT,
-                photo_id   TEXT,
-                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """);
-    }
-
     /// <summary>The saved schedule, or <see cref="ModeSchedule.Default"/> if none is saved.</summary>
     public ModeSchedule GetSchedule() =>
         db.QueryOne("SELECT default_mode, rules FROM mode_schedule WHERE id = 1", r => new ModeSchedule(
