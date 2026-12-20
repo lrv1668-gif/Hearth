@@ -466,6 +466,79 @@ public sealed class FramePhotosTests : IDisposable
         Assert.Equal(new DateOnly(2026, 10, 20), FramePhotos.Today(TimeZoneInfo.Utc, lateUtc));
     }
 
+    [Fact]
+    public async Task Browse_Unsplash_ExcludesTheShownAndHoldsNothing()
+    {
+        var photos = Holder();
+
+        var picked = await photos.BrowseAsync(Saved, "portrait", ["s0", "s9"]);
+
+        Assert.Equal("s1", picked?.Id);
+        var query = Uri.UnescapeDataString(_photos.LastRequestUri!.Query);
+        Assert.Contains("orientation=portrait", query);
+        Assert.Contains("exclude=s0,s9", query);
+        Assert.False(File.Exists(Path.Combine(_dir, "photos.json")));
+    }
+
+    [Fact]
+    public async Task Browse_AfterThePanelsPick_LeavesItHeld()
+    {
+        var photos = Holder();
+        await photos.GetAsync(FrameModes.Ambient, Saved);
+        _photos.ResponseJson = Unsplash("s2");
+
+        await photos.BrowseAsync(Saved, "landscape", []);
+
+        Assert.Equal("s1", (await photos.GetAsync(FrameModes.Ambient, Saved))?.Id);
+    }
+
+    [Fact]
+    public async Task Browse_Uploads_DealsOneNotShown()
+    {
+        var photos = Holder();
+
+        var picked = await photos.BrowseAsync(Saved with { PhotoSources = ["local"] }, "landscape", ["u1", "u3"]);
+
+        Assert.Equal("u2", picked?.Id);
+        Assert.Equal(0, RandomCalls);
+    }
+
+    [Fact]
+    public async Task Browse_Upload_CarriesItsCaptionAsTheDescription()
+    {
+        var picked = await Holder().BrowseAsync(Saved with { PhotoSources = ["local"] }, "landscape", ["u2", "u3"]);
+
+        Assert.Equal("u1", picked?.Id);
+        Assert.Equal("Lake", picked?.Description);
+        Assert.Equal("local", picked?.Source);
+    }
+
+    [Fact]
+    public async Task Browse_UploadsAllShown_StartsAPassOtherThanTheLast()
+    {
+        var photos = Holder();
+
+        var picked = await photos.BrowseAsync(Saved with { PhotoSources = ["local"] }, "landscape", ["u1", "u2", "u3"]);
+
+        Assert.NotEqual("u3", picked?.Id);
+    }
+
+    [Fact]
+    public async Task Browse_Art_AsksForArtWithTheArtQuery()
+    {
+        var photos = Holder();
+
+        await photos.BrowseAsync(Saved with { PhotoSources = ["art"] }, "landscape", []);
+
+        var query = Uri.UnescapeDataString(_photos.LastRequestUri!.Query);
+        Assert.Contains("source=art", query);
+        Assert.Contains("query=landscapes", query);
+    }
+
+    [Fact]
+    public async Task Browse_NoPhotosUrl_ReturnsNull() =>
+        Assert.Null(await Holder(baseUrl: null).BrowseAsync(Saved, "landscape", []));
+
     private static UploadedPhoto Uploaded(string id) => new(id, $"/photos/files/{id}.jpg", null, null);
 
     private static string Upload(string id) =>

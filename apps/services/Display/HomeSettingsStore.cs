@@ -11,25 +11,6 @@ namespace Display;
 /// </summary>
 public sealed class HomeSettingsStore([FromKeyedServices("display")] IDatabase db)
 {
-    public void Migrate()
-    {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS home_settings (
-                id         INTEGER  PRIMARY KEY CHECK (id = 1),
-                latitude   REAL,
-                longitude  REAL,
-                name       TEXT,
-                time_zone  TEXT,
-                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """);
-        try { db.NonQuery("ALTER TABLE home_settings ADD COLUMN units TEXT NULL"); }
-        catch (DbException ex) when (ex.Message.Contains("duplicate column name", StringComparison.OrdinalIgnoreCase))
-        {
-            // added by an earlier start
-        }
-    }
-
     /// <summary>The saved settings, or null if none have been saved yet.</summary>
     public HomeSettings? Get() =>
         db.QueryOne("SELECT latitude, longitude, name, time_zone, units FROM home_settings WHERE id = 1",

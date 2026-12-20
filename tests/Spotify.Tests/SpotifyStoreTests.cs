@@ -10,8 +10,8 @@ public sealed class SpotifyStoreTests : IDisposable
 
     public SpotifyStoreTests()
     {
+        _db.Migrate<SpotifyStore>();
         _store = new SpotifyStore(_db.Db, TestDataProtection.Provider);
-        _store.Migrate();
     }
 
     public void Dispose() => _db.Dispose();
@@ -51,7 +51,7 @@ public sealed class SpotifyStoreTests : IDisposable
     [Fact]
     public void Migrate_RunTwice_KeepsTheScopeColumn()
     {
-        _store.Migrate();
+        _db.Migrate<SpotifyStore>();
         _store.Save("access-1", "refresh-1", DateTime.UtcNow, "user-top-read");
 
         Assert.Equal("user-top-read", _store.Load()!.Scope);

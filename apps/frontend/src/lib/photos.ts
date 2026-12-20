@@ -1,43 +1,8 @@
 import type { Photo, PhotoGroup, UploadedPhoto } from '#lib/api.ts';
-import type { PhotoSource } from '#lib/constants/photos.ts';
-
-/** The /ambient slideshow's photo choice (the frame's is the Display service's FramePhotos). */
-
-/** An uploaded photo in the shape the ambient views render; its caption is the credit line. */
-export function uploadToPhoto(up: UploadedPhoto): Photo {
-    return {
-        id: up.id,
-        url: up.url,
-        thumb_url: up.thumb_url,
-        description: up.caption,
-        photographer_name: null,
-        unsplash_link: null,
-        source: 'local',
-    };
-}
 
 /** An upload's alt text: its caption, else where it sits in the collection ("Photo 3 of 12"). */
 export function photoAlt(up: Pick<UploadedPhoto, 'caption'>, index: number, total: number): string {
     return up.caption?.trim() || `Photo ${index + 1} of ${total}`;
-}
-
-/** The Unsplash query for the chosen categories — "nature" when none are chosen. */
-export function photoQuery(categories: readonly string[]): string {
-    return categories.length > 0 ? categories.join(',') : 'nature';
-}
-
-/** The art query for the chosen categories — landscapes when none are chosen. */
-export function artQuery(categories: readonly string[]): string {
-    return categories.length > 0 ? categories.join(',') : 'landscapes';
-}
-
-/** Which source to draw the next photo from: an even split between the ticked sources, however
- *  many uploads there are — leaving the uploads out when there are none, unless they're all that's
- *  ticked (the Display service's FramePhotos.ResolveSource). */
-export function resolveSource(sources: readonly PhotoSource[], uploads: number, random = Math.random()): PhotoSource {
-    const from = uploads > 0 ? sources : sources.filter((s) => s !== 'local');
-    if (from.length === 0) return sources[0] ?? 'unsplash';
-    return from[Math.min(from.length - 1, Math.floor(random * from.length))];
 }
 
 /**

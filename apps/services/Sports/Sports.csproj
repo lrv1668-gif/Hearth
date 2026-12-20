@@ -11,4 +11,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Sports.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Schema migrations, run by DbUp at startup (Database.Migrate) -->
+    <EmbeddedResource Include="Migrations\*.sql" />
+  </ItemGroup>
+
 </Project>

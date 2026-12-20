@@ -6,57 +6,17 @@ import {
     parsePhotoParam,
     photoAlt,
     photoUsage,
-    photoQuery,
-    artQuery,
     photoCredit,
     pickPhotoIn,
     toggleGroup,
-    resolveSource,
     summarizeUploadErrors,
-    uploadToPhoto,
 } from './photos';
-
-describe('photoQuery', () => {
-    it('joins categories, falling back to nature', () => {
-        expect(photoQuery(['nature', 'architecture'])).toBe('nature,architecture');
-        expect(photoQuery([])).toBe('nature');
-    });
-});
 
 describe('photoAlt', () => {
     it('uses the caption, else the photo’s place in the collection', () => {
         expect(photoAlt({ caption: 'Snow day' }, 0, 3)).toBe('Snow day');
         expect(photoAlt({ caption: null }, 2, 12)).toBe('Photo 3 of 12');
         expect(photoAlt({ caption: '  ' }, 0, 1)).toBe('Photo 1 of 1');
-    });
-});
-
-describe('resolveSource', () => {
-    it('passes single sources through', () => {
-        expect(resolveSource(['unsplash'], 5)).toBe('unsplash');
-        expect(resolveSource(['art'], 0)).toBe('art');
-        expect(resolveSource(['local'], 0)).toBe('local');
-    });
-
-    it('splits evenly between the ticked sources however many uploads there are', () => {
-        expect(resolveSource(['local', 'unsplash'], 5, 0.49)).toBe('local');
-        expect(resolveSource(['local', 'unsplash'], 5, 0.51)).toBe('unsplash');
-        expect(resolveSource(['local', 'unsplash'], 200, 0.49)).toBe('local');
-        expect(resolveSource(['unsplash', 'art', 'local'], 3, 0.2)).toBe('unsplash');
-        expect(resolveSource(['unsplash', 'art', 'local'], 3, 0.5)).toBe('art');
-        expect(resolveSource(['unsplash', 'art', 'local'], 3, 0.9)).toBe('local');
-    });
-
-    it('leaves the uploads out when there are none', () => {
-        expect(resolveSource(['local', 'unsplash'], 0, 0)).toBe('unsplash');
-        expect(resolveSource(['art', 'local'], 0, 0.99)).toBe('art');
-    });
-});
-
-describe('artQuery', () => {
-    it('joins categories, falling back to landscapes', () => {
-        expect(artQuery(['seascapes', 'flowers'])).toBe('seascapes,flowers');
-        expect(artQuery([])).toBe('landscapes');
     });
 });
 
@@ -102,18 +62,6 @@ describe('photoCredit', () => {
         expect(photoCredit({ ...base, source: 'unsplash', photographer_name: 'Ana' })).toBe('Photo: Ana / Unsplash');
         expect(photoCredit({ ...base, source: 'local', description: 'Lake' })).toBe('Lake');
         expect(photoCredit(null)).toBeNull();
-    });
-});
-
-describe('uploadToPhoto', () => {
-    it('uses the caption as the credit line', () => {
-        const photo = uploadToPhoto({ id: 'u1', url: '/u1.jpg', thumb_url: '/u1-t.jpg', caption: 'Lake at dawn' });
-        expect(photo).toMatchObject({
-            id: 'u1',
-            description: 'Lake at dawn',
-            source: 'local',
-            photographer_name: null,
-        });
     });
 });
 

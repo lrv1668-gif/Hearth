@@ -1,3 +1,4 @@
+using Data.Extensions;
 using ServiceDefaults;
 using Tasks;
 using Tasks.Records;
@@ -15,7 +16,8 @@ public static class WebApplicationExtensions
 
     private static void MigrateTaskStore(this WebApplication app)
     {
-        app.Services.GetRequiredService<TaskStore>().Migrate();
+        app.Services.MigrateSqliteDatabase("tasks", typeof(TaskStore).Assembly);
+        app.Services.GetRequiredService<TaskStore>().RepairSeries();
     }
 
     private static void AddTasksEndpoints(this WebApplication app)

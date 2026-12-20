@@ -10,8 +10,8 @@ public sealed class PaletteStoreTests : IDisposable
 
     public PaletteStoreTests()
     {
+        _db.Migrate<PaletteStore>();
         _store = new PaletteStore(_db.Db);
-        _store.Migrate();
     }
 
     public void Dispose() => _db.Dispose();

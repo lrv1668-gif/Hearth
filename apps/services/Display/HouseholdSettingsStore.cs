@@ -13,16 +13,6 @@ public sealed class HouseholdSettingsStore([FromKeyedServices("display")] IDatab
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public void Migrate() =>
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS household_settings (
-                id          INTEGER  PRIMARY KEY CHECK (id = 1),
-                rss_feeds   TEXT     NOT NULL DEFAULT '[]',
-                train_stops TEXT     NOT NULL DEFAULT '[]',
-                updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """);
-
     /// <summary>The saved settings, or null if none have been saved yet.</summary>
     public HouseholdSettings? Get() =>
         db.QueryOne("SELECT rss_feeds, train_stops FROM household_settings WHERE id = 1",

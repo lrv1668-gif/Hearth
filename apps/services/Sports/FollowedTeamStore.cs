@@ -9,23 +9,6 @@ namespace Sports;
 /// </summary>
 public sealed class FollowedTeamStore([FromKeyedServices("sports")] IDatabase db)
 {
-    public void Migrate()
-    {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS followed_teams (
-                league       TEXT    NOT NULL,
-                team_id      TEXT    NOT NULL,
-                abbreviation TEXT    NOT NULL,
-                name         TEXT    NOT NULL,
-                short_name   TEXT    NOT NULL,
-                logo         TEXT    NULL,
-                color        TEXT    NULL,
-                position     INTEGER NOT NULL,
-                PRIMARY KEY (league, team_id)
-            )
-            """);
-    }
-
     public IReadOnlyList<Team> List() => db.Query("""
         SELECT league, team_id, abbreviation, name, short_name, logo, color
         FROM followed_teams

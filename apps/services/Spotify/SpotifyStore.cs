@@ -9,25 +9,6 @@ public sealed class SpotifyStore([FromKeyedServices("spotify")] IDatabase db, ID
 {
     private readonly IDataProtector _protector = dpProvider.CreateProtector("Spotify.Tokens.v1");
 
-    public void Migrate()
-    {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS spotify_tokens (
-                id            INTEGER  PRIMARY KEY CHECK (id = 1),
-                access_token  TEXT     NOT NULL,
-                refresh_token TEXT     NOT NULL,
-                expires_at    DATETIME NOT NULL
-            )
-            """);
-
-        // The scopes Spotify granted; NULL for logins saved before it was recorded
-        try { db.NonQuery("ALTER TABLE spotify_tokens ADD COLUMN scope TEXT"); }
-        catch (DbException ex) when (ex.Message.Contains("duplicate column name", StringComparison.OrdinalIgnoreCase))
-        {
-            // column already exists from a previous run
-        }
-    }
-
     public SpotifyToken? Load() =>
         db.QueryOne(
             "SELECT access_token, refresh_token, expires_at, scope FROM spotify_tokens WHERE id = 1",

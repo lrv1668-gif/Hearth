@@ -40,11 +40,6 @@ export interface BatchFileResult {
 export const photos = {
     sources: (): Promise<string[]> => get<string[]>('/photos/sources').then((r) => r ?? ['unsplash']),
 
-    random: (query: string, orientation: 'portrait' | 'landscape', source = 'unsplash'): Promise<Photo | null> => {
-        const params = new URLSearchParams({ query, orientation, source });
-        return get<Photo>(`/photos/random?${params}`);
-    },
-
     /** null when the Photos service can't be reached, so callers can keep what they had. */
     list: (): Promise<UploadedPhoto[] | null> => get<UploadedPhoto[]>('/photos/uploads'),
 

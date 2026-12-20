@@ -11,62 +11,6 @@ namespace Display;
 /// </summary>
 public sealed class FrameSettingsStore([FromKeyedServices("display")] IDatabase db)
 {
-    public void Migrate()
-    {
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS frame_settings (
-                id          INTEGER  PRIMARY KEY CHECK (id = 1),
-                theme       TEXT     NOT NULL,
-                font        TEXT     NOT NULL,
-                orientation TEXT     NOT NULL,
-                left_ids    TEXT     NOT NULL,
-                right_ids   TEXT     NOT NULL,
-                split       INTEGER  NOT NULL,
-                updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """);
-
-        foreach (var col in new[]
-        {
-            "ALTER TABLE frame_settings ADD COLUMN ambient_position TEXT NOT NULL DEFAULT 'bottom-left'",
-            "ALTER TABLE frame_settings ADD COLUMN photo_source TEXT NOT NULL DEFAULT 'unsplash'",
-            "ALTER TABLE frame_settings ADD COLUMN photo_categories TEXT NOT NULL DEFAULT '[]'",
-            "ALTER TABLE frame_settings ADD COLUMN width INTEGER NOT NULL DEFAULT 1600",
-            "ALTER TABLE frame_settings ADD COLUMN height INTEGER NOT NULL DEFAULT 1200",
-            "ALTER TABLE frame_settings ADD COLUMN photo_ids TEXT NOT NULL DEFAULT '[]'",
-            "ALTER TABLE frame_settings ADD COLUMN photo_card TEXT NOT NULL DEFAULT 'full'",
-            "ALTER TABLE frame_settings ADD COLUMN countdown_id INTEGER",
-            "ALTER TABLE frame_settings ADD COLUMN note_title TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN note_body TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN photo_interval_minutes INTEGER NOT NULL DEFAULT 60",
-            "ALTER TABLE frame_settings ADD COLUMN portrait_rotation INTEGER NOT NULL DEFAULT 90",
-            "ALTER TABLE frame_settings ADD COLUMN text_size INTEGER NOT NULL DEFAULT 100",
-            "ALTER TABLE frame_settings ADD COLUMN dithering TEXT NOT NULL DEFAULT 'hearth'",
-            "ALTER TABLE frame_settings ADD COLUMN quiet_start TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN quiet_end TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN template TEXT NOT NULL DEFAULT 'columns'",
-            "ALTER TABLE frame_settings ADD COLUMN slots TEXT NOT NULL DEFAULT '[]'",
-            "ALTER TABLE frame_settings ADD COLUMN guest_title TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN guest_network TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN guest_password TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN guest_security TEXT NOT NULL DEFAULT 'WPA'",
-            "ALTER TABLE frame_settings ADD COLUMN guest_notes TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN custom_theme TEXT",
-            "ALTER TABLE frame_settings ADD COLUMN photo_brightness INTEGER NOT NULL DEFAULT 100",
-            "ALTER TABLE frame_settings ADD COLUMN photo_contrast INTEGER NOT NULL DEFAULT 100",
-            "ALTER TABLE frame_settings ADD COLUMN photo_saturation INTEGER NOT NULL DEFAULT 100",
-            "ALTER TABLE frame_settings ADD COLUMN photo_sources TEXT NOT NULL DEFAULT '[]'",
-            "ALTER TABLE frame_settings ADD COLUMN art_categories TEXT NOT NULL DEFAULT '[]'",
-        })
-        {
-            try { db.NonQuery(col); }
-            catch (DbException ex) when (ex.Message.Contains("duplicate column name", StringComparison.OrdinalIgnoreCase))
-            {
-                // column already exists from a previous run
-            }
-        }
-    }
-
     /// <summary>The saved settings, or null if none have been saved yet.</summary>
     public FrameSettings? Get() =>
         db.QueryOne("""

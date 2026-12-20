@@ -15,7 +15,7 @@ public sealed class IcsFeedStoreTests : IDisposable
     public IcsFeedStoreTests()
     {
         _store = new IcsFeedStore(_db.Db, TestDataProtection.Provider, _clock);
-        _store.Migrate();
+        _db.Migrate<IcsFeedStore>();
     }
 
     public void Dispose() => _db.Dispose();
@@ -83,7 +83,7 @@ public sealed class IcsFeedStoreTests : IDisposable
     {
         _store.Add("Family", Link);
 
-        _store.Migrate();
+        _db.Migrate<IcsFeedStore>();
 
         Assert.Single(_store.List());
     }

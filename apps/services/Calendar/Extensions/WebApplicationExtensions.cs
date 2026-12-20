@@ -1,3 +1,4 @@
+using Data.Extensions;
 using Calendar;
 using Calendar.Providers;
 using Calendar.Providers.Google;
@@ -12,8 +13,7 @@ public static class WebApplicationExtensions
 {
     public static void InitializeWebAppForCalendar(this WebApplication app)
     {
-        app.Services.GetRequiredService<CalendarStore>().Migrate();
-        app.Services.GetRequiredService<IcsFeedStore>().Migrate();
+        app.Services.MigrateSqliteDatabase("calendar", typeof(CalendarStore).Assembly);
         app.AddCalendarEndpoints();
         app.MapHearthHealth("calendar");
     }

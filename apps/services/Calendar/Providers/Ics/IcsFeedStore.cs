@@ -17,16 +17,6 @@ public sealed class IcsFeedStore(
 
     private readonly IDataProtector _protector = dpProvider.CreateProtector("Calendar.IcsFeeds.v1");
 
-    public void Migrate() =>
-        db.NonQuery("""
-            CREATE TABLE IF NOT EXISTS calendar_ics_feeds (
-                id         TEXT PRIMARY KEY,
-                name       TEXT NOT NULL,
-                url        TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """);
-
     public bool Any() =>
         db.QueryOne("SELECT 1 FROM calendar_ics_feeds LIMIT 1", _ => true) is true;
 

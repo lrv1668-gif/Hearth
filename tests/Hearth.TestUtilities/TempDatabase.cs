@@ -16,6 +16,24 @@ public sealed class TempDatabase : IDisposable
 
     public TempDatabase() => Db = new Database(Path);
 
+    /// <summary>Runs the migrations embedded in <typeparamref name="TService"/>'s assembly, as the service does at startup.</summary>
+    public void Migrate<TService>() => Db.Migrate(typeof(TService).Assembly);
+
+    /// <summary>
+    /// Every table's columns in order (name, type, not null, default, key) and every index, leaving
+    /// out DbUp's journal — two databases with the same schema give the same list.
+    /// </summary>
+    public IReadOnlyList<string> Schema() =>
+    [
+        .. Db.Query("""
+            SELECT m.name || '.' || c.name || ' ' || c.type || ' ' || c."notnull" || ' ' || IFNULL(c.dflt_value, '') || ' ' || c.pk
+            FROM sqlite_master m, pragma_table_info(m.name) c
+            WHERE m.type = 'table' AND m.name NOT IN ('SchemaVersions', 'sqlite_sequence')
+            ORDER BY m.name, c.cid
+            """, r => r.GetString(0)),
+        .. Db.Query("SELECT 'index ' || name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name", r => r.GetString(0)),
+    ];
+
     public void Dispose()
     {
         // WAL mode leaves -wal and -shm files beside the database

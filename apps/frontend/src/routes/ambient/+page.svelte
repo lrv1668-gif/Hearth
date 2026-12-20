@@ -2,10 +2,10 @@
     import { onMount, onDestroy } from 'svelte';
     import { fade } from 'svelte/transition';
     import { goto } from '$app/navigation';
-    import { api, type Photo, type UploadedPhoto } from '#lib/api.ts';
+    import { api, type Photo } from '#lib/api.ts';
     import { settings } from '#lib/stores/SettingsStore.svelte.ts';
     import { frameSettings, loadFrameSettings } from '#lib/stores/FrameSettingsStore.svelte.ts';
-    import { artQuery, photoCredit, photoQuery, resolveSource, uploadToPhoto } from '#lib/photos.ts';
+    import { photoCredit } from '#lib/photos.ts';
     import { settingsHref } from '#lib/constants/settingsSections.ts';
     import { MediaQuery } from 'svelte/reactivity';
     import Spinner from '#lib/components/ui/Spinner.svelte';
@@ -21,26 +21,13 @@
     let motionStyle = $state('');
     let timer: ReturnType<typeof setTimeout>;
 
-    // Shuffle-and-cycle state for local photos
-    let localQueue: UploadedPhoto[] = [];
-    let localIndex = 0;
+    // This slideshow's pass so far, oldest first: Display picks the next one from the rest.
+    // A photo coming round again means it ran out, so a new pass starts from it.
+    const MAX_SHOWN = 60;
+    let shown: string[] = [];
 
-    function shuffle<T>(arr: T[]): T[] {
-        const a = [...arr];
-        for (let i = a.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [a[i], a[j]] = [a[j], a[i]];
-        }
-        return a;
-    }
-
-    function nextLocalPhoto(): Photo | null {
-        if (localQueue.length === 0) return null;
-        if (localIndex >= localQueue.length) {
-            localQueue = shuffle(localQueue);
-            localIndex = 0;
-        }
-        return uploadToPhoto(localQueue[localIndex++]);
+    function remember(id: string) {
+        shown = shown.includes(id) ? [id] : [...shown, id].slice(-MAX_SHOWN);
     }
 
     function isNight(): boolean {
@@ -63,28 +50,17 @@
         });
     }
 
-    async function fetchNext(): Promise<Photo | null> {
-        // Source and categories are the shared Ambient choices (FrameSettingsStore);
-        // cadence and motion stay this browser's own. The first photo is the frame's own
-        // (framePhoto); from there the slideshow cycles on its own cadence.
-        const source = resolveSource(frameSettings.photoSources, localQueue.length);
-        if (source === 'local') return nextLocalPhoto();
-        return api.photos.random(
-            source === 'art' ? artQuery(frameSettings.artCategories) : photoQuery(frameSettings.photoCategories),
-            isPortrait.current ? 'portrait' : 'landscape',
-            source
-        );
+    function fetchNext(): Promise<Photo | null> {
+        // Display picks from the shared Ambient choice (sources and categories) without moving
+        // the panel's photo on; cadence and motion stay this browser's own. The first photo is
+        // the frame's own (framePhoto); from there the slideshow cycles on its own cadence.
+        return api.display.pickPhoto(isPortrait.current ? 'portrait' : 'landscape', shown);
     }
 
     /** The frame's current Ambient photo (Display holds it), so the slideshow opens on the
-     *  picture the panel shows; this browser's own pick when Display has none. */
+     *  picture the panel shows; a pick of its own when Display has none. */
     async function framePhoto(): Promise<Photo | null> {
-        const held = await api.display.photo('ambient');
-        if (!held) return fetchNext();
-        // Don't come back round to it first among the uploads
-        const i = localQueue.findIndex((up) => up.id === held.id);
-        if (i >= 0) localQueue.push(...localQueue.splice(i, 1));
-        return held;
+        return (await api.display.photo('ambient')) ?? fetchNext();
     }
 
     async function advance(pick: () => Promise<Photo | null> = fetchNext) {
@@ -97,6 +73,7 @@
             const duration = cadenceMs() / 1000 + 3;
             motionStyle = `animation: ${animation} ${duration}s linear forwards;`;
             photo = next;
+            remember(next.id);
         } catch {
             // Keep the current photo; the next cycle will try again
         }
@@ -139,8 +116,6 @@
                 goto(settingsHref('photos'));
                 return;
             }
-            localQueue = shuffle(uploads);
-            localIndex = 0;
         }
 
         await advance(framePhoto);

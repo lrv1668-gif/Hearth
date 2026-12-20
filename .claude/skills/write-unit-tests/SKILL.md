@@ -142,8 +142,8 @@ public sealed class MyStoreTests : IDisposable
 
     public MyStoreTests()
     {
+        _db.Migrate<MyStore>(); // the service's Migrations/ scripts, as at startup
         _store = new MyStore(_db.Db);
-        _store.Migrate();
     }
 
     public void Dispose() => _db.Dispose();
@@ -159,7 +159,7 @@ public sealed class MyStoreTests : IDisposable
 }
 ```
 
-(A test that needs the database before migration — e.g. a legacy-row upgrade — keeps `_db` as a field and builds the store itself; see `FrameSettingsStoreTests`.)
+(A test that needs the database before migration — e.g. one written by an older build — sets it up on `_db` before calling `_db.Migrate<MyStore>()`; see `Tasks.Tests/MigrationTests.cs`, which also compares the result with a fresh database through `TempDatabase.Schema()`.)
 
 ### Pattern D — Endpoint (WebApplicationFactory)
 

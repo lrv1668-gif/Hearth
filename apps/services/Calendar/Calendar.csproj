@@ -18,4 +18,9 @@
     <PackageReference Include="Ical.Net" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Schema migrations, run by DbUp at startup (Database.Migrate) -->
+    <EmbeddedResource Include="Migrations\*.sql" />
+  </ItemGroup>
+
 </Project>

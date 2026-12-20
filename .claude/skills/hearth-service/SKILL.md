@@ -14,7 +14,7 @@ Throughout: `<Service>` is the PascalCase project name (`Birds`), `<prefix>` the
 1. Pick the closest existing service and read it end to end:
    - `apps/services/Quote/` — upstream API + FusionCache, no database, no secrets
    - `apps/services/Birds/` — upstream API with an API key, SQLite-backed L2 cache, home location
-   - `apps/services/Tasks/` — database-backed CRUD store with a migration
+   - `apps/services/Tasks/` — database-backed CRUD store with its schema in `Migrations/`
 2. Pick `<port>`: one above the highest port in `infra/docker-compose.yml` (`ASPNETCORE_HTTP_PORTS`) and `infra/docker-compose.override.yml` (its localhost mappings include non-.NET ones like the renderer and Dozzle) — check both files rather than trusting a range written down anywhere.
 3. Confirm the domain logic belongs in the backend (third-party calls, caching, math) — it does by default; the frontend stays a thin renderer.
 
@@ -27,6 +27,7 @@ apps/services/<Service>/
   Extensions/ServiceCollectionExtensions.cs
   Extensions/WebApplicationExtensions.cs
   Records/…            # response records (PascalCase properties; JSON is snake_case)
+  Migrations/0001_baseline.sql  # database-backed only: the schema, run by DbUp at startup
   .env.example          # only if it needs env vars
 ```
 
@@ -49,6 +50,10 @@ apps/services/<Service>/
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="<Service>.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- database-backed only: the schema scripts -->
+    <EmbeddedResource Include="Migrations\*.sql" />
   </ItemGroup>
 </Project>
 ```
@@ -106,7 +111,7 @@ public static void InitializeWebAppFor<Service>(this WebApplication app)
 
 The full list is in [`apps/services/CLAUDE.md`](../../../apps/services/CLAUDE.md), which loads when you work under `apps/services/` — follow it over anything here. The ones a new service meets first:
 
-- **Stores** take `IDatabase` via `[FromKeyedServices("<prefix>")]` — never the concrete `Database` or SQLite types. Run the store's `Migrate()` at startup (see `apps/services/Tasks/Extensions/WebApplicationExtensions.cs`).
+- **Stores** take `IDatabase` via `[FromKeyedServices("<prefix>")]` — never the concrete `Database` or SQLite types. The schema lives in `Migrations/NNNN_<what>.sql` (plain SQL, `0001_baseline.sql` first); run it at startup with `app.Services.MigrateSqliteDatabase("<prefix>", typeof(<Store>).Assembly)` (see `apps/services/Tasks/Extensions/WebApplicationExtensions.cs`). A schema change is a new script, never an edit to one that has run.
 - **Upstream caching:** `IFusionCache.GetOrSetAsync` with fail-safe on and the `HearthCache` timings, as `apps/services/CLAUDE.md` → Behaviour spells out — no hand-written cache tables or staleness checks. Key caches by the coordinates when location-dependent. Return 502 only when the call throws (nothing cached at all); 503 is for missing config (below). See `apps/services/Birds/Extensions/WebApplicationExtensions.cs`.
 - **Required env vars:** `config.RequireOrFail(app.Logger, …, "MY_API_KEY")` in the endpoint — it logs a `LogError` and returns the 503 when one is missing.
 - **Location/time zone:** read through `HomeLocationClient`, never `LATITUDE`/`LONGITUDE`/`TZ` directly (it falls back to them).

@@ -1,3 +1,4 @@
+using Data.Extensions;
 using ServiceDefaults;
 using Sports.Records;
 
@@ -7,7 +8,7 @@ public static class WebApplicationExtensions
 {
     public static void InitializeWebAppForSports(this WebApplication app)
     {
-        app.Services.GetRequiredService<FollowedTeamStore>().Migrate();
+        app.Services.MigrateSqliteDatabase("sports", typeof(FollowedTeamStore).Assembly);
         app.AddSportsEndpoints();
         app.MapHearthHealth("sports");
     }

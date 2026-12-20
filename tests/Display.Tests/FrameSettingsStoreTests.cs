@@ -31,9 +31,8 @@ public sealed class FrameSettingsStoreTests : IDisposable
 
     private FrameSettingsStore Migrated()
     {
-        var store = new FrameSettingsStore(_db.Db);
-        store.Migrate();
-        return store;
+        _db.Migrate<FrameSettingsStore>();
+        return new FrameSettingsStore(_db.Db);
     }
 
     // Records compare their lists by reference, so compare what the API would send
@@ -67,8 +66,10 @@ public sealed class FrameSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Migrate_RowFromBeforePanelRenderChoices_ReadsTheirDefaults()
+    public void Migrate_TableFromBeforeTheBaseline_FailsAndKeepsTheRow()
     {
+        // A frame_settings table from before its ALTER TABLE columns: the baseline's guard
+        // stops startup rather than letting the service run without them
         _db.Db.NonQuery("""
             CREATE TABLE frame_settings (
                 id INTEGER PRIMARY KEY CHECK (id = 1), theme TEXT NOT NULL, font TEXT NOT NULL,
@@ -80,19 +81,10 @@ public sealed class FrameSettingsStoreTests : IDisposable
             VALUES (1, 'almanac', 'inter', 'portrait', '[]', '[]', 50)
             """);
 
-        var saved = Migrated().Get()!;
+        var error = Assert.Throws<InvalidOperationException>(() => _db.Migrate<FrameSettingsStore>());
 
-        Assert.Equal(FrameSettings.DefaultPhotoIntervalMinutes, saved.PhotoIntervalMinutes);
-        Assert.Equal(FrameSettings.DefaultPortraitRotation, saved.PortraitRotation);
-        Assert.Equal(FrameSettings.DefaultTextSize, saved.TextSize);
-        Assert.Equal(FrameSettings.DefaultDithering, saved.Dithering);
-        Assert.Equal(FrameSettings.DefaultTemplate, saved.Template);
-        Assert.Empty(saved.Slots!);
-        Assert.Equal(FrameSettings.DefaultGuestSecurity, saved.GuestSecurity);
-        Assert.Null(saved.GuestNetwork);
-        Assert.Equal(FrameSettings.DefaultPhotoAdjust, saved.PhotoBrightness);
-        Assert.Equal(FrameSettings.DefaultPhotoAdjust, saved.PhotoContrast);
-        Assert.Equal(FrameSettings.DefaultPhotoAdjust, saved.PhotoSaturation);
+        Assert.Contains("0001_baseline", error.Message);
+        Assert.Equal("almanac", _db.Db.QueryOne("SELECT theme FROM frame_settings", r => r.GetString(0)));
     }
 
     [Fact]
@@ -143,7 +135,7 @@ public sealed class FrameSettingsStoreTests : IDisposable
         var store = Migrated();
         store.Save(Sample);
 
-        store.Migrate();
+        _db.Migrate<FrameSettingsStore>();
 
         Assert.Equal("almanac", store.Get()!.Theme);
     }
