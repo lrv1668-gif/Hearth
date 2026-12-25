@@ -309,7 +309,7 @@ services:
     dozzle:
         <<: *defaults
         profiles: [logs]
-        image: amir20/dozzle:v11.6.3
+        image: amir20/dozzle:v11.6.4
         healthcheck:
             <<: *probe
             test: ["CMD", "/dozzle", "healthcheck"]
